@@ -1,0 +1,170 @@
+package com.vertex.dm.core.network
+
+import com.vertex.dm.core.common.errors.VertexError
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+
+/**
+ * Real-HTTP integration tests for [LinkProber]: the `Range: bytes=0-0`
+ * strategy, Content-Range size extraction, Content-Disposition naming
+ * (quoted + RFC 5987) and error mapping.
+ */
+class LinkProberTest {
+
+    private lateinit var server: MockWebServer
+    private lateinit var prober: LinkProber
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        val client = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .build()
+        prober = LinkProber(client)
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    private fun url() = server.url("/video.mp4").toString()
+
+    @Test
+    fun `206 answer proves range support and reports full size`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-0/123456")
+                .setHeader("ETag", "\"abc\"")
+                .setHeader("Last-Modified", "Wed, 21 Oct 2026 07:28:00 GMT")
+                .setHeader("Content-Type", "video/mp4")
+                .setBody("x"),
+        )
+        val info = prober.probe(url()).getOrThrow()
+        assertThat(info.supportsRange).isTrue()
+        assertThat(info.totalBytes).isEqualTo(123_456)
+        assertThat(info.eTag).isEqualTo("\"abc\"")
+        assertThat(info.mimeType).isEqualTo("video/mp4")
+    }
+
+    @Test
+    fun `200 answer means no range support and uses content length`() = runTest {
+        // A body of exactly 987 bytes → Content-Length: 987.
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Accept-Ranges", "none")
+                .setHeader("Content-Type", "application/zip")
+                .setBody("a".repeat(987)),
+        )
+        val info = prober.probe(url()).getOrThrow()
+        assertThat(info.supportsRange).isFalse()
+        assertThat(info.totalBytes).isEqualTo(987)
+        assertThat(info.acceptRangesHeader).isFalse()
+    }
+
+    @Test
+    fun `unknown size reported as -1`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setChunkedBody("whatever", 8),
+        )
+        val info = prober.probe(url()).getOrThrow()
+        assertThat(info.totalBytes).isEqualTo(-1)
+        assertThat(info.supportsRange).isFalse()
+    }
+
+    @Test
+    fun `quoted content-disposition filename wins over url`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-0/10")
+                .setHeader("Content-Disposition", "attachment; filename=\"report final.pdf\"")
+                .setBody("x"),
+        )
+        val info = prober.probe(url()).getOrThrow()
+        assertThat(info.fileName).isEqualTo("report final.pdf")
+    }
+
+    @Test
+    fun `rfc5987 utf-8 filename star is decoded`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-0/10")
+                .setHeader(
+                    "Content-Disposition",
+                    "attachment; filename=\"fallback.mp3\"; filename*=UTF-8''%D9%85%D9%88%D8%B2%DB%8C%DA%A9.mp3",
+                )
+                .setBody("x"),
+        )
+        val info = prober.probe(url()).getOrThrow()
+        assertThat(info.fileName).isEqualTo("موزیک.mp3")
+    }
+
+    @Test
+    fun `url last segment used when no disposition header`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-0/10")
+                .setBody("x"),
+        )
+        val info = prober.probe(url()).getOrThrow()
+        assertThat(info.fileName).isEqualTo("video.mp4")
+    }
+
+    @Test
+    fun `404 fails with link expired`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        val result = prober.probe(url())
+        assertThat(result.isFailure).isTrue()
+        assertThat(result.exceptionOrNull()).isInstanceOf(VertexError.LinkExpired::class.java)
+    }
+
+    @Test
+    fun `500 fails with server error`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(503))
+        val result = prober.probe(url())
+        assertThat(result.isFailure).isTrue()
+        assertThat(result.exceptionOrNull()).isInstanceOf(VertexError.ServerError::class.java)
+    }
+
+    @Test
+    fun `416 is tolerated not treated as expired link`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(416)
+                .setHeader("Content-Range", "bytes */10"),
+        )
+        val info = prober.probe(url()).getOrThrow()
+        assertThat(info.supportsRange).isFalse()
+        assertThat(info.totalBytes).isEqualTo(-1)
+    }
+
+    @Test
+    fun `user agent header is sent when provided`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-0/10")
+                .setBody("x"),
+        )
+        prober.probe(url(), "Vertex/1.1").getOrThrow()
+        val recorded = server.takeRequest()
+        assertThat(recorded.getHeader("User-Agent")).isEqualTo("Vertex/1.1")
+        assertThat(recorded.getHeader("Range")).isEqualTo("bytes=0-0")
+    }
+}

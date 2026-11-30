@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_title">Vertex</string>
+    <string name="home_online">آنلاین</string>
+    <string name="home_offline">آفلاین</string>
+    <string name="home_free_label">فضای آزاد</string>
+    <string name="home_fab_add">دانلود جدید</string>
+    <string name="home_total_speed">سرعت کل</string>
+    <string name="home_section_active">فعال</string>
+    <string name="home_section_waiting">در انتظار</string>
+    <string name="home_section_queue">صف (%1$d)</string>
+    <string name="home_section_failed">ناموفق</string>
+    <string name="home_section_paused">متوقف‌شده</string>
+    <string name="home_section_recent">تازه تکمیل‌شده</string>
+    <string name="home_retry_all">تلاش مجدد همه</string>
+    <string name="home_free_space">%1$s فضای آزاد</string>
+    <string name="home_offline_banner">آفلاین هستید. با برقراری شبکه، دانلودها خودکار ادامه می‌یابند.</string>
+    <string name="home_empty_title">هنوز چیزی اینجا نیست</string>
+    <string name="home_empty_message">یک لینک اضافه کنید تا نخستین دانلود شما شروع شود. Vertex بقیه کارها را انجام می‌دهد — حتی در پس‌زمینه.</string>
+
+    <string name="card_eta">%1$s باقی‌مانده</string>
+
+    <string name="queue_drag_handle">برای جابه‌جایی بکشید</string>
+    <string name="queue_move_up">انتقال به بالا</string>
+    <string name="queue_move_down">انتقال به پایین</string>
+    <string name="queue_priority">تغییر اولویت</string>
+    <string name="queue_position_prefix">در صف · </string>
+    <string name="priority_high">اولویت بالا</string>
+    <string name="priority_normal">اولویت عادی</string>
+    <string name="priority_low">اولویت پایین</string>
+
+    <string name="net_wifi">وای‌فای</string>
+    <string name="net_mobile_data">داده موبایل (محدود)</string>
+    <string name="net_cellular">شبکه سلولی</string>
+    <string name="net_ethernet">اترنت</string>
+    <string name="net_offline">آفلاین</string>
+    <string name="home_add_download">افزودن دانلود</string>
+    <string name="home_search_hint">جستجوی دانلود، نام فایل یا لینک</string>
+    <string name="home_clear_search">پاک کردن جستجو</string>
+    <string name="home_filter_all">همه</string>
+    <string name="home_filter_active">فعال</string>
+    <string name="home_filter_queued">صف</string>
+    <string name="home_filter_paused">متوقف</string>
+    <string name="home_filter_failed">ناموفق</string>
+    <string name="home_filter_completed">تکمیل‌شده</string>
+</resources>

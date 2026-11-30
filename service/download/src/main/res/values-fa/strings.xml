@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_active">دانلودهای فعال</string>
+    <string name="channel_active_desc">پیشرفت زنده دانلودهای جاری</string>
+    <string name="channel_completed">دانلودهای تکمیل‌شده</string>
+    <string name="channel_completed_desc">وقتی دانلودی تمام می‌شود اطلاع می‌دهد</string>
+    <string name="channel_failed">دانلودهای ناموفق</string>
+    <string name="channel_failed_desc">وقتی دانلودی شکست می‌خورد اطلاع می‌دهد</string>
+    <string name="channel_service">سرویس پس‌زمینه</string>
+    <string name="channel_service_desc">سرویس دانلود را فعال نگه می‌دارد</string>
+
+    <string name="notif_service_title">Vertex در حال دانلود است</string>
+    <plurals name="notif_service_text">
+        <item quantity="one">%1$d دانلود در جریان است</item>
+        <item quantity="other">%1$d دانلود در جریان است</item>
+    </plurals>
+
+    <string name="notif_action_pause">توقف</string>
+    <string name="notif_action_resume">ادامه</string>
+    <string name="notif_action_cancel">لغو</string>
+    <string name="notif_action_retry">تلاش مجدد</string>
+    <string name="notif_action_open">باز کردن</string>
+
+    <string name="notif_active_progress">%1$s از %2$s · %3$s</string>
+    <string name="notif_paused">متوقف شد — برای ادامه ضربه بزنید</string>
+
+    <string name="notif_completed_title">دانلود کامل شد</string>
+    <string name="notif_completed_text">%1$s (%2$s) آماده است.</string>
+    <string name="notif_failed_title">دانلود ناموفق بود</string>
+    <string name="notif_failed_text">%1$s ناموفق بود: %2$s</string>
+
+    <string name="tile_label">دانلودهای Vertex</string>
+    <string name="tile_action_pause_all">توقف همه</string>
+    <string name="tile_action_resume_all">ادامه همه</string>
+</resources>

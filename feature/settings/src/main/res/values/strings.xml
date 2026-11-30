@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_about">About &amp; legal</string>
+
+    <!-- General -->
+    <string name="settings_general">General</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_oled">OLED black</string>
+    <string name="settings_dynamic_color">Dynamic color</string>
+    <string name="settings_dynamic_color_sub">Use Material You wallpaper colors</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_system">System</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_fa">فارسی</string>
+    <string name="settings_default_folder">Default save folder</string>
+    <string name="settings_folder_app">App downloads folder</string>
+    <string name="settings_folder_custom">Custom folder</string>
+    <string name="settings_choose_folder">Choose</string>
+    <string name="settings_folder_reset">Reset</string>
+    <string name="settings_conflict_policy">Filename conflicts</string>
+    <string name="settings_conflict_ask">Ask me</string>
+    <string name="settings_conflict_rename">Auto-rename</string>
+    <string name="settings_conflict_overwrite">Overwrite</string>
+
+    <!-- Downloads -->
+    <string name="settings_downloads">Downloads</string>
+    <string name="settings_max_active">Max active downloads: %1$d</string>
+    <string name="settings_connections">Default connections: %1$d</string>
+    <string name="settings_connections_per_server">Max connections per server: %1$s</string>
+    <string name="settings_unlimited">Unlimited</string>
+    <string name="settings_global_limit">Global speed limit (KB/s)</string>
+    <string name="settings_global_limit_sub">Empty = unlimited</string>
+    <string name="settings_auto_resume">Auto-resume</string>
+    <string name="settings_auto_resume_sub">Resume interrupted downloads automatically</string>
+    <string name="settings_auto_retry">Auto-retry</string>
+    <string name="settings_auto_retry_sub">Retry temporary failures up to %1$d times</string>
+    <string name="settings_completed_notif">Show completed notification</string>
+    <string name="settings_auto_dismiss">Auto-dismiss after seconds</string>
+    <string name="settings_auto_dismiss_sub">0 keeps the completed notification until tapped</string>
+
+    <string name="settings_auto_remove_deleted">Remove deleted files from list</string>
+    <string name="settings_auto_remove_deleted_sub">Daily cleanup drops history entries whose file no longer exists</string>
+    <string name="settings_auto_remove_completed">Remove completed downloads from list</string>
+    <string name="settings_auto_remove_completed_sub">Hide completed items from the download list while keeping their files and history</string>
+    <string name="settings_do_not_download_web_pages">Do not download web pages</string>
+    <string name="settings_do_not_download_web_pages_sub">Reject links that resolve to HTML pages</string>
+    <string name="settings_server_time">Use server time for file creation</string>
+    <string name="settings_server_time_sub">Apply HTTP Last-Modified to local files when supported</string>
+    <string name="settings_auto_extract_archives">Automatically extract ZIP archives</string>
+    <string name="settings_auto_extract_archives_sub">Extract completed ZIP downloads into a safe sibling folder</string>
+    <string name="settings_cookies">Authentication cookies</string>
+    <string name="settings_cookies_sub">Import Netscape cookies.txt or a Cookie header. Cookies are encrypted at rest and only sent to matching domains.</string>
+    <string name="settings_import_cookies">Import cookies.txt</string>
+    <string name="settings_cookie_domain">Domain</string>
+    <string name="settings_cookie_header">Cookie header</string>
+    <string name="settings_import_cookie_header">Import Cookie header</string>
+
+    <!-- Proxy -->
+    <string name="settings_proxy">Proxy</string>
+    <string name="settings_proxy_system">System</string>
+    <string name="settings_proxy_none">No proxy</string>
+    <string name="settings_proxy_manual">Manual</string>
+    <string name="settings_proxy_type">Proxy type</string>
+    <string name="settings_proxy_http">HTTP</string>
+    <string name="settings_proxy_https">HTTPS</string>
+    <string name="settings_proxy_socks5">SOCKS5</string>
+    <string name="settings_proxy_host">Host</string>
+    <string name="settings_proxy_host_sub">Applied to new connections immediately</string>
+    <string name="settings_proxy_port">Port</string>
+    <string name="settings_proxy_user">Username (optional)</string>
+    <string name="settings_proxy_pass">Password (optional)</string>
+    <string name="settings_proxy_apply">Save credentials</string>
+    <string name="settings_proxy_hint">Using the Android system proxy. Switch to Manual to configure HTTP, HTTPS or SOCKS5.</string>
+    <!-- Network -->
+    <string name="settings_network">Network</string>
+    <string name="settings_net_any">Any network</string>
+    <string name="settings_net_any_sub">Download over Wi-Fi and mobile data</string>
+    <string name="settings_net_wifi">Wi-Fi only</string>
+    <string name="settings_net_wifi_sub">Pause on metered connections</string>
+    <string name="settings_net_roaming">Any except roaming</string>
+    <string name="settings_net_roaming_sub">Pause while roaming abroad</string>
+
+    <!-- Battery & storage -->
+    <string name="settings_battery">Battery &amp; storage</string>
+    <string name="settings_pause_low_battery">Pause on low battery</string>
+    <string name="settings_pause_low_battery_sub">Stop when battery falls below %1$d%%</string>
+    <string name="settings_battery_threshold">Battery threshold: %1$d%%</string>
+    <string name="settings_only_charging">Download only while charging</string>
+    <string name="settings_only_charging_sub">Keep the battery healthy on big downloads</string>
+    <string name="settings_min_free_storage">Minimum free storage (MB)</string>
+    <string name="settings_min_free_storage_sub">Downloads pause when free space drops below this</string>
+
+    <!-- Privacy -->
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_clipboard">Suggest clipboard links</string>
+    <string name="settings_clipboard_sub">Only when the app is open — never in the background</string>
+    <string name="settings_analytics">Share anonymous analytics</string>
+    <string name="settings_analytics_sub">Off by default; nothing leaves your device unless enabled</string>
+    <string name="settings_crash">Crash reporting</string>
+    <string name="settings_crash_sub">Off by default</string>
+    <string name="settings_history_retention">History retention</string>
+    <string name="settings_history_retention_sub">Automatically remove old history entries. Downloaded files are not deleted.</string>
+    <string name="settings_history_retention_forever">Keep forever</string>
+    <string name="settings_history_retention_7">7 days</string>
+    <string name="settings_history_retention_30">30 days</string>
+    <string name="settings_history_retention_90">90 days</string>
+    <string name="settings_history_retention_365">1 year</string>
+    <string name="settings_clear_history">Clear download history</string>
+    <string name="settings_clear_history_sub">Removes entries and completed file references</string>
+    <string name="settings_clear_history_title">Clear history?</string>
+    <string name="settings_clear_history_msg">This removes all download entries from the list. Files on disk are kept unless you delete them in Files.</string>
+    <string name="settings_history_cleared">History cleared</string>
+
+    <!-- Advanced -->
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_user_agent">Default user agent</string>
+    <string name="settings_connect_timeout">Connect timeout (seconds)</string>
+    <string name="settings_read_timeout">Read timeout (seconds)</string>
+    <string name="settings_buffer">Buffer size (KB)</string>
+    <string name="settings_reduce_motion">Reduce motion</string>
+    <string name="settings_reduce_motion_sub">Disable non-essential animations</string>
+    <string name="settings_schedule_start">Start (HH:MM)</string>
+    <string name="settings_schedule_end">End (HH:MM)</string>
+    <string name="settings_schedule_wifi">Wi‑Fi only</string>
+    <string name="settings_schedule_wifi_sub">Apply the schedule only when connected to Wi‑Fi</string>
+    <string name="settings_schedule_save">Save schedule</string>
+    <string name="settings_scheduler">Download scheduler</string>
+    <string name="settings_scheduler_sub">Restrict automatic downloads to a daily time window and selected weekdays</string>
+
+    <string name="settings_app_lock">App lock</string>
+    <string name="settings_app_lock_off">Protect downloads and history with a PIN</string>
+    <string name="settings_app_lock_on">PIN protection is enabled</string>
+    <string name="settings_set_pin">Set PIN</string>
+    <string name="settings_disable_lock">Disable</string>
+    <string name="settings_biometric">Use biometrics</string>
+    <string name="settings_biometric_sub">Allow fingerprint/face authentication when available</string>
+    <string name="settings_pin">PIN</string>
+    <string name="settings_pin_requirement">Use 6–12 digits for a stronger app lock.</string>
+    <string name="settings_confirm_pin">Confirm PIN</string>
+</resources>

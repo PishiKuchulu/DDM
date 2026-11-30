@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browser_title">مرورگر</string>
+    <string name="browser_back">عقب</string>
+    <string name="browser_forward">جلو</string>
+    <string name="browser_refresh">بازخوانی</string>
+    <string name="browser_file_detected">لینک مستقیم فایل شناسایی شد</string>
+    <string name="browser_download">دانلود با Vertex</string>
+    <string name="browser_note">Vertex فقط لینک‌های مستقیم فایل را دانلود می‌کند. محتوای محافظت‌شده، پولی یا DRM پشتیبانی نمی‌شود.</string>
+</resources>

@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_about">درباره و مجوزها</string>
+
+    <!-- General -->
+    <string name="settings_general">عمومی</string>
+    <string name="settings_theme">پوسته</string>
+    <string name="settings_theme_system">سیستم</string>
+    <string name="settings_theme_light">روشن</string>
+    <string name="settings_theme_dark">تیره</string>
+    <string name="settings_theme_oled">مشکی OLED</string>
+    <string name="settings_dynamic_color">رنگ پویا</string>
+    <string name="settings_dynamic_color_sub">استفاده از رنگ‌های کاغذدیواری (Material You)</string>
+    <string name="settings_language">زبان</string>
+    <string name="settings_lang_system">سیستم</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_fa">فارسی</string>
+    <string name="settings_default_folder">پوشه پیش‌فرض ذخیره</string>
+    <string name="settings_folder_app">پوشه دانلود برنامه</string>
+    <string name="settings_folder_custom">پوشه دلخواه</string>
+    <string name="settings_choose_folder">انتخاب</string>
+    <string name="settings_folder_reset">بازنشانی</string>
+    <string name="settings_conflict_policy">تداخل نام فایل</string>
+    <string name="settings_conflict_ask">بپرس</string>
+    <string name="settings_conflict_rename">تغییر نام خودکار</string>
+    <string name="settings_conflict_overwrite">بازنویسی</string>
+
+    <!-- Downloads -->
+    <string name="settings_downloads">دانلودها</string>
+    <string name="settings_max_active">بیشترین دانلود همزمان: %1$d</string>
+    <string name="settings_connections">اتصال‌های پیش‌فرض: %1$d</string>
+    <string name="settings_global_limit">محدودیت سرعت کل (کیلوبایت/ثانیه)</string>
+    <string name="settings_global_limit_sub">خالی = نامحدود</string>
+    <string name="settings_auto_resume">ادامه خودکار</string>
+    <string name="settings_auto_resume_sub">ادامه خودکار دانلودهای قطع‌شده</string>
+    <string name="settings_auto_retry">تلاش مجدد خودکار</string>
+    <string name="settings_auto_retry_sub">تلاش مجدد خطاهای موقت تا %1$d بار</string>
+    <string name="settings_completed_notif">نمایش اعلان تکمیل</string>
+    <string name="settings_auto_dismiss">بستن خودکار پس از چند ثانیه</string>
+    <string name="settings_auto_dismiss_sub">۰ یعنی اعلان تا لمس کارابماند</string>
+
+    <string name="settings_auto_remove_deleted">حذف فایل‌های پاک‌شده از فهرست</string>
+    <string name="settings_auto_remove_deleted_sub">پاک‌سازی روزانه، مواردی را که فایلشان دیگر وجود ندارد حذف می‌کند</string>
+
+    <!-- Proxy -->
+    <string name="settings_proxy">پروکسی</string>
+    <string name="settings_proxy_system">سیستمی</string>
+    <string name="settings_proxy_none">بدون پروکسی</string>
+    <string name="settings_proxy_manual">دستی</string>
+    <string name="settings_proxy_type">نوع پروکسی</string>
+    <string name="settings_proxy_http">HTTP</string>
+    <string name="settings_proxy_https">HTTPS</string>
+    <string name="settings_proxy_socks5">SOCKS5</string>
+    <string name="settings_proxy_host">میزبان</string>
+    <string name="settings_proxy_host_sub">بلافاصله روی اتصال‌های جدید اعمال می‌شود</string>
+    <string name="settings_proxy_port">پورت</string>
+    <string name="settings_proxy_user">نام کاربری (اختیاری)</string>
+    <string name="settings_proxy_pass">گذرواژه (اختیاری)</string>
+    <string name="settings_proxy_apply">ذخیره اعتبارنامه‌ها</string>
+    <string name="settings_proxy_hint">در حال استفاده از پروکسی سیستمی اندروید. برای پیکربندی HTTP، HTTPS یا SOCKS5 به حالت دستی بروید.</string>
+    <!-- Network -->
+    <string name="settings_network">شبکه</string>
+    <string name="settings_net_any">هر شبکه</string>
+    <string name="settings_net_any_sub">دانلود از وای‌فای و داده موبایل</string>
+    <string name="settings_net_wifi">فقط وای‌فای</string>
+    <string name="settings_net_wifi_sub">توقف روی شبکه‌های محدود</string>
+    <string name="settings_net_roaming">همه به‌جز رومینگ</string>
+    <string name="settings_net_roaming_sub">توقف هنگام رومینگ</string>
+
+    <!-- Battery & storage -->
+    <string name="settings_battery">باتری و حافظه</string>
+    <string name="settings_pause_low_battery">توقف با باتری کم</string>
+    <string name="settings_pause_low_battery_sub">توقف وقتی باتری به زیر %1$d%% برسد</string>
+    <string name="settings_battery_threshold">آستانه باتری: %1$d٪</string>
+    <string name="settings_only_charging">فقط هنگام شارژ</string>
+    <string name="settings_only_charging_sub">حفظ سلامت باتری در دانلودهای بزرگ</string>
+    <string name="settings_min_free_storage">کمینه فضای آزاد (مگابایت)</string>
+    <string name="settings_min_free_storage_sub">دانلودها با کمتر شدن فضا متوقف می‌شوند</string>
+
+    <!-- Privacy -->
+    <string name="settings_privacy">حریم خصوصی</string>
+    <string name="settings_clipboard">پیشنهاد لینک کلیپ‌بورد</string>
+    <string name="settings_clipboard_sub">فقط وقتی برنامه باز است — هرگز در پس‌زمینه</string>
+    <string name="settings_analytics">هم‌رسانی آمار بی‌نام</string>
+    <string name="settings_analytics_sub">به‌طور پیش‌فرض خاموش؛ تا زمانی فعال نشود چیزی ارسال نمی‌شود</string>
+    <string name="settings_crash">گزارش خرابی</string>
+    <string name="settings_crash_sub">به‌طور پیش‌فرض خاموش</string>
+    <string name="settings_history_retention">مدت نگهداری تاریخچه</string>
+    <string name="settings_history_retention_sub">موارد قدیمی تاریخچه را خودکار حذف می‌کند؛ فایل‌های دانلودشده حذف نمی‌شوند.</string>
+    <string name="settings_history_retention_forever">همیشه نگه‌دار</string>
+    <string name="settings_history_retention_7">۷ روز</string>
+    <string name="settings_history_retention_30">۳۰ روز</string>
+    <string name="settings_history_retention_90">۹۰ روز</string>
+    <string name="settings_history_retention_365">۱ سال</string>
+    <string name="settings_clear_history">پاک‌کردن تاریخچه دانلود</string>
+    <string name="settings_clear_history_sub">حذف موارد و ارجاع فایل‌های تکمیل‌شده</string>
+    <string name="settings_clear_history_title">تاریخچه پاک شود؟</string>
+    <string name="settings_clear_history_msg">همه موارد دانلود از فهرست حذف می‌شوند. فایل‌های روی حافظه می‌مانند مگر آنکه در بخش فایل‌ها حذفشان کنید.</string>
+    <string name="settings_history_cleared">تاریخچه پاک شد</string>
+
+    <!-- Advanced -->
+    <string name="settings_advanced">پیشرفته</string>
+    <string name="settings_user_agent">عامل کاربر پیش‌فرض</string>
+    <string name="settings_connect_timeout">مهلت اتصال (ثانیه)</string>
+    <string name="settings_read_timeout">مهلت خواندن (ثانیه)</string>
+    <string name="settings_buffer">اندازه بافر (کیلوبایت)</string>
+    <string name="settings_reduce_motion">کاهش حرکت</string>
+    <string name="settings_reduce_motion_sub">غیرفعال‌کردن انیمیشن‌های غیرضروری</string>
+    <string name="settings_auto_remove_completed">حذف دانلودهای تکمیل‌شده از فهرست</string>
+    <string name="settings_auto_remove_completed_sub">موارد تکمیل‌شده را از فهرست دانلود پنهان می‌کند، اما فایل و تاریخچه باقی می‌ماند</string>
+    <string name="settings_do_not_download_web_pages">صفحات وب دانلود نشوند</string>
+    <string name="settings_do_not_download_web_pages_sub">لینک‌هایی که به صفحه HTML منتهی می‌شوند رد شوند</string>
+    <string name="settings_server_time">استفاده از زمان سرور برای ایجاد فایل</string>
+    <string name="settings_server_time_sub">در صورت پشتیبانی، زمان Last-Modified سرور روی فایل محلی اعمال شود</string>
+    <string name="settings_connections_per_server">حداکثر اتصال همزمان به هر سرور: %1$s</string>
+    <string name="settings_unlimited">نامحدود</string>
+    <string name="settings_schedule_start">شروع (HH:MM)</string>
+    <string name="settings_schedule_end">پایان (HH:MM)</string>
+    <string name="settings_schedule_wifi">فقط Wi‑Fi</string>
+    <string name="settings_schedule_wifi_sub">زمان‌بندی فقط روی Wi‑Fi اجرا شود</string>
+    <string name="settings_schedule_save">ذخیره زمان‌بندی</string>
+    <string name="settings_scheduler">زمان‌بند دانلود</string>
+    <string name="settings_scheduler_sub">دانلودهای خودکار محدود به بازه زمانی روزانه و روزهای هفته انتخابی می‌شوند</string>
+    <string name="settings_auto_extract_archives">استخراج خودکار آرشیوهای ZIP</string>
+    <string name="settings_auto_extract_archives_sub">پس از تکمیل، فایل ZIP در پوشه‌ای امن استخراج می‌شود</string>
+    <string name="settings_cookies">کوکی‌های احراز هویت</string>
+    <string name="settings_cookies_sub">فایل cookies.txt یا هدر Cookie را وارد کنید. کوکی‌ها رمزنگاری و فقط برای دامنه منطبق ارسال می‌شوند.</string>
+    <string name="settings_import_cookies">ورود cookies.txt</string>
+    <string name="settings_cookie_domain">دامنه</string>
+    <string name="settings_cookie_header">هدر Cookie</string>
+    <string name="settings_import_cookie_header">ورود هدر Cookie</string>
+
+    <string name="settings_app_lock">قفل برنامه</string>
+    <string name="settings_app_lock_off">محافظت از دانلودها و تاریخچه با PIN</string>
+    <string name="settings_app_lock_on">محافظت PIN فعال است</string>
+    <string name="settings_set_pin">تنظیم PIN</string>
+    <string name="settings_disable_lock">غیرفعال کردن</string>
+    <string name="settings_biometric">استفاده از احراز هویت زیستی</string>
+    <string name="settings_biometric_sub">در صورت پشتیبانی، اثر انگشت یا چهره را فعال می‌کند</string>
+    <string name="settings_pin">PIN</string>
+    <string name="settings_pin_requirement">برای قفل امن‌تر، از ۶ تا ۱۲ رقم استفاده کنید.</string>
+    <string name="settings_confirm_pin">تأیید PIN</string>
+</resources>

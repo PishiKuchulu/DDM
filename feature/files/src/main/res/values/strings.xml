@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="files_title">Files</string>
+    <string name="files_search">Search files</string>
+    <string name="files_sort">Sort</string>
+    <string name="files_sort_name">Name</string>
+    <string name="files_sort_date">Date</string>
+    <string name="files_sort_size">Size</string>
+    <string name="files_sort_type">Type</string>
+    <string name="files_grid_mode">Grid view</string>
+    <string name="files_list_mode">List view</string>
+    <string name="files_filter_all">All</string>
+    <string name="files_filter_incomplete">Incomplete</string>
+    <string name="files_empty">No files yet</string>
+    <string name="files_empty_msg">Completed downloads appear here automatically.</string>
+    <string name="files_no_incomplete">Nothing incomplete</string>
+    <string name="files_no_incomplete_msg">All your downloads have finished.</string>
+    <string name="files_selected">%1$d selected</string>
+    <string name="files_deleted">%1$d file(s) deleted</string>
+    <string name="files_total_downloads">Downloads: %1$s</string>
+    <string name="files_count">%1$d file(s)</string>
+    <string name="files_free_space">%1$s free</string>
+</resources>

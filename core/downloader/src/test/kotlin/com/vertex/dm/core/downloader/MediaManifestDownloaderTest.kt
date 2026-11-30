@@ -1,0 +1,78 @@
+package com.vertex.dm.core.downloader
+
+import com.vertex.dm.core.downloader.media.MediaManifestDownloader
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.nio.file.Files
+
+/**
+ * Uses path-based dispatching (not FIFO enqueue order) because segments are
+ * fetched concurrently: a queue-based MockWebServer would assign bodies to
+ * whichever request arrived first, making the test inherently racy.
+ */
+class MediaManifestDownloaderTest {
+    private lateinit var server: MockWebServer
+    private lateinit var client: OkHttpClient
+
+    @Before fun setUp() { server = MockWebServer().also { it.start() }; client = OkHttpClient() }
+    @After fun tearDown() { server.shutdown() }
+
+    private fun serve(vararg routes: Pair<String, String>) {
+        val map = routes.toMap()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path?.substringBefore('?') ?: "/"
+                val body = map.entries.firstOrNull { path == it.key || path.endsWith(it.key, ignoreCase = true) }?.value
+                return if (body != null) MockResponse().setBody(body) else MockResponse().setResponseCode(404)
+            }
+        }
+    }
+
+    @Test fun `hls vod concatenates segments in manifest order`() = runTest {
+        serve(
+            "/playlist.m3u8" to "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\n/a.ts\n#EXTINF:1,\n/b.ts\n#EXT-X-ENDLIST\n",
+            "/a.ts" to "AAA",
+            "/b.ts" to "BBB",
+        )
+        val dir = Files.createTempDirectory("vertex-hls").toFile()
+        val result = MediaManifestDownloader().download(client, server.url("/playlist.m3u8").toString(), dir, "video.ts", MediaManifestDownloader.Kind.HLS, emptyMap())
+        assertEquals("AAABBB", result.file.readText())
+        assertEquals(6, result.totalBytes)
+    }
+
+    @Test fun `hls master selects highest bandwidth variant`() = runTest {
+        serve(
+            "/master.m3u8" to "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhigh.m3u8\n",
+            "/high.m3u8" to "#EXTM3U\n#EXTINF:1,\n/high.ts\n#EXT-X-ENDLIST\n",
+            "/low.m3u8" to "#EXTM3U\n#EXTINF:1,\n/low.ts\n#EXT-X-ENDLIST\n",
+            "/high.ts" to "HIGH",
+            "/low.ts" to "LOW",
+        )
+        val dir = Files.createTempDirectory("vertex-hls-master").toFile()
+        val result = MediaManifestDownloader().download(client, server.url("/master.m3u8").toString(), dir, "video.ts", MediaManifestDownloader.Kind.HLS, emptyMap())
+        assertEquals("HIGH", result.file.readText())
+    }
+
+    @Test fun `dash static segment template assembles init and media`() = runTest {
+        val mpd = """<?xml version="1.0"?><MPD mediaPresentationDuration="PT4S"><Period><AdaptationSet mimeType="video/mp4"><Representation><BaseURL>${server.url("/")}</BaseURL><SegmentTemplate timescale="1" media="seg-${'$'}Number${'$'}.m4s" initialization="init.mp4" startNumber="1" duration="2"/></Representation></AdaptationSet></Period></MPD>"""
+        serve(
+            "/manifest.mpd" to mpd,
+            "/init.mp4" to "INIT",
+            "/seg-1.m4s" to "ONE",
+            "/seg-2.m4s" to "TWO",
+        )
+        val dir = Files.createTempDirectory("vertex-dash").toFile()
+        val result = MediaManifestDownloader().download(client, server.url("/manifest.mpd").toString(), dir, "video.mp4", MediaManifestDownloader.Kind.DASH, emptyMap())
+        assertTrue(result.file.exists())
+        assertEquals("INITONETWO", result.file.readText())
+    }
+}

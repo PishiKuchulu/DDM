@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Download status labels -->
+    <string name="status_queued">در صف</string>
+    <string name="status_preparing">در حال آماده‌سازی</string>
+    <string name="status_downloading">در حال دانلود</string>
+    <string name="status_paused">متوقف‌شده</string>
+    <string name="status_waiting_network">در انتظار شبکه</string>
+    <string name="status_waiting_wifi">در انتظار وای‌فای</string>
+    <string name="status_waiting_storage">در انتظار فضای ذخیره‌سازی</string>
+    <string name="status_waiting_battery">در انتظار شارژ باتری</string>
+    <string name="status_completed">تکمیل‌شده</string>
+    <string name="status_failed">ناموفق</string>
+    <string name="status_canceled">لغوشده</string>
+    <string name="status_corrupted">بررسی یکپارچگی ناموفق بود</string>
+    <string name="status_expired">لینک منقضی شده</string>
+
+    <!-- Categories -->
+    <string name="category_video">ویدیوها</string>
+    <string name="category_music">موسیقی</string>
+    <string name="category_image">تصاویر</string>
+    <string name="category_document">اسناد</string>
+    <string name="category_archive">آرشیوها</string>
+    <string name="category_apk">برنامه‌ها (APK)</string>
+    <string name="category_other">سایر</string>
+
+    <!-- Common actions -->
+    <string name="action_pause">توقف</string>
+    <string name="action_resume">ادامه</string>
+    <string name="action_cancel">لغو</string>
+    <string name="action_retry">تلاش مجدد</string>
+    <string name="action_restart">شروع دوباره</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_share">هم‌رسانی</string>
+    <string name="action_open">باز کردن</string>
+    <string name="action_copy_link">کپی لینک</string>
+    <string name="action_copy_path">کپی مسیر</string>
+    <string name="action_pause_all">توقف همه</string>
+    <string name="action_resume_all">ادامه همه</string>
+    <string name="action_select_all">انتخاب همه</string>
+    <string name="action_done">انجام شد</string>
+    <string name="action_save">ذخیره</string>
+    <string name="action_more">بیشتر</string>
+    <string name="action_close">بستن</string>
+    <string name="action_confirm">تأیید</string>
+    <string name="action_dismiss">رد کردن</string>
+
+    <!-- Errors -->
+    <string name="error_network_lost">اتصال شبکه قطع شد. دانلود به‌طور خودکار ادامه می‌یابد.</string>
+    <string name="error_timeout">مدت اتصال به پایان رسید. در حال تلاش مجدد…</string>
+    <string name="error_dns">آدرس سرور قابل تشخیص نیست. لینک یا اتصال خود را بررسی کنید.</string>
+    <string name="error_connection_reset">اتصال توسط سرور قطع شد.</string>
+    <string name="error_server">سرور خطا گزارش کرد (%1$d). دانلود دوباره تلاش می‌شود.</string>
+    <string name="error_link_expired">این لینک دیگر معتبر نیست (HTTP %1$d). لینک جدیدی دریافت کنید.</string>
+    <string name="error_invalid_url">این لینک معتبر نیست.</string>
+    <string name="error_unsupported_protocol">فقط لینک‌های http و https پشتیبانی می‌شوند.</string>
+    <string name="error_range">سرور نمی‌تواند این فایل را از محل توقف ادامه دهد. دانلود از ابتدا شروع می‌شود.</string>
+    <string name="error_insufficient_storage">فضای ذخیره‌سازی کافی نیست. فضای آزاد کرده و دوباره تلاش کنید.</string>
+    <string name="error_permission">اجازه دسترسی داده نشد. پوشه مقصد را دوباره انتخاب کنید.</string>
+    <string name="error_storage_unavailable">حافظه مقصد در دسترس نیست (جداشده یا غیرفعال).</string>
+    <string name="error_checksum">بررسی یکپارچگی ناموفق بود (%1$s). فایل احتمالاً خراب است.</string>
+    <string name="error_size_mismatch">اندازه فایل دانلودشده با اندازه سرور مطابقت ندارد.</string>
+    <string name="error_source_changed">فایل روی سرور تغییر کرده است. دانلود را از ابتدا شروع کنید.</string>
+    <string name="error_canceled">دانلود لغو شد.</string>
+    <string name="error_unknown">مشکلی پیش آمد. دوباره تلاش کنید.</string>
+    <string name="status_waiting_schedule">در انتظار زمان‌بندی</string>
+</resources>

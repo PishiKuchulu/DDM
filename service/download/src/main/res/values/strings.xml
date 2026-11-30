@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_active">Active downloads</string>
+    <string name="channel_active_desc">Live progress for ongoing downloads</string>
+    <string name="channel_completed">Completed downloads</string>
+    <string name="channel_completed_desc">Notifies when a download finishes</string>
+    <string name="channel_failed">Failed downloads</string>
+    <string name="channel_failed_desc">Notifies when a download fails</string>
+    <string name="channel_service">Background service</string>
+    <string name="channel_service_desc">Keeps the download service alive</string>
+
+    <string name="notif_service_title">Vertex is downloading</string>
+    <plurals name="notif_service_text">
+        <item quantity="one">%1$d download in progress</item>
+        <item quantity="other">%1$d downloads in progress</item>
+    </plurals>
+
+    <string name="notif_action_pause">Pause</string>
+    <string name="notif_action_resume">Resume</string>
+    <string name="notif_action_cancel">Cancel</string>
+    <string name="notif_action_retry">Retry</string>
+    <string name="notif_action_open">Open</string>
+
+    <string name="notif_active_progress">%1$s of %2$s · %3$s</string>
+    <string name="notif_paused">Paused — tap to resume</string>
+
+    <string name="notif_completed_title">Download complete</string>
+    <string name="notif_completed_text">%1$s (%2$s) is ready.</string>
+    <string name="notif_failed_title">Download failed</string>
+    <string name="notif_failed_text">%1$s failed: %2$s</string>
+
+    <string name="tile_label">Vertex downloads</string>
+    <string name="tile_action_pause_all">Pause all</string>
+    <string name="tile_action_resume_all">Resume all</string>
+</resources>

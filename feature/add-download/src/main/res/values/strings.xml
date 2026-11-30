@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="add_title">Add download</string>
+    <string name="add_back">Back</string>
+    <string name="add_mode_single">Single link</string>
+    <string name="add_mode_bulk">Bulk links</string>
+    <string name="add_url_label">Download link</string>
+    <string name="add_invalid_url">This does not look like a valid http(s) link.</string>
+    <string name="add_paste">Paste</string>
+    <string name="add_probing">Checking link…</string>
+    <string name="add_fetch_info">Fetch file info</string>
+    <string name="add_probe_failed">Could not read link info. You can still try to download.</string>
+    <string name="add_unknown_name">Unknown file name</string>
+    <string name="add_resumable">Resumable</string>
+    <string name="add_not_resumable">Not resumable</string>
+
+    <string name="add_bulk_label">Links (one per line)</string>
+    <string name="add_paste_all">Paste links</string>
+    <string name="add_import_txt">Import .txt</string>
+    <string name="add_bulk_valid">%1$d valid link(s) ready</string>
+    <string name="add_bulk_invalid">%1$d invalid line(s) will be skipped</string>
+
+    <string name="add_save_location">Save location</string>
+    <string name="add_location_default">App downloads folder (default)</string>
+    <string name="add_location_custom">Custom folder selected</string>
+    <string name="add_choose_folder">Choose folder</string>
+    <string name="add_location_reset">Use default</string>
+
+    <string name="add_advanced">Advanced options</string>
+    <string name="add_show">Show</string>
+    <string name="add_hide">Hide</string>
+    <string name="add_filename">File name</string>
+    <string name="add_category">Category</string>
+    <string name="add_connections">Connections: %1$d</string>
+    <string name="add_speed_limit">Speed limit (KB/s, empty = unlimited)</string>
+    <string name="add_speed_limit_hint">Applies to this download only</string>
+    <string name="add_user_agent">User agent</string>
+    <string name="add_referrer">Referrer</string>
+    <string name="add_headers">Custom headers</string>
+    <string name="add_headers_hint">One per line, format: Key: Value</string>
+    <string name="add_checksum_algo">Checksum algorithm</string>
+    <string name="add_checksum_expected">Expected checksum</string>
+    <string name="add_require_charging">Download only while charging</string>
+    <string name="add_require_wifi">Download over Wi-Fi only</string>
+    <string name="add_start_now">Start download</string>
+    <string name="add_to_queue">Add to queue</string>
+    <string name="add_added">Download added (%1$d)</string>
+    <string name="add_added_count">%1$d downloads added</string>
+    <string name="add_duplicate">This link is already downloading.</string>
+    <string name="add_failed">Could not add this download.</string>
+
+<string name="add_conflict_title">File already exists</string>
+    <string name="add_conflict_text">"%1$s" already exists in the destination folder. What should Vertex do?</string>
+    <string name="add_conflict_overwrite">Overwrite</string>
+    <string name="add_conflict_keep_both">Keep both</string>
+    <string name="add_import_torrent">Import .torrent</string>
+    <string name="add_torrent_import_failed">Could not import torrent file</string>
+
+    <string name="add_destination_title">Download destination</string>
+    <string name="add_destination_app">App download folder</string>
+    <string name="add_destination_custom">Default folder selected in Settings</string>
+    <string name="add_destination_settings_hint">Change the default destination in Settings → General.</string>
+    <string name="add_quick_title">Add a download</string>
+    <string name="add_bulk_mode_title">Add multiple downloads</string>
+    <string name="add_destination_ready">Ready. Downloads use the default destination from Settings.</string>
+    <string name="add_destination_setup">Set a default destination in Settings to avoid choosing a folder for every download.</string>
+    <string name="add_http_warning">This download uses HTTP (unencrypted). Prefer HTTPS when available.</string>
+</resources>

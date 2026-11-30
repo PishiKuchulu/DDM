@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="details_title">Details</string>
+    <string name="details_back">Back</string>
+    <string name="details_not_found">Download not found</string>
+    <string name="details_not_found_msg">This download may have been removed.</string>
+    <string name="details_size">Size</string>
+    <string name="details_downloaded">Downloaded</string>
+    <string name="details_speed">Speed</string>
+    <string name="details_eta">Time left</string>
+    <string name="details_unknown">Unknown</string>
+    <string name="details_chunks">Parts (%1$d parallel connections)</string>
+    <string name="details_speed_graph">Speed over time</string>
+    <string name="details_info">Information</string>
+    <string name="details_url">URL</string>
+    <string name="details_path">Saved to</string>
+    <string name="details_category">Category</string>
+    <string name="details_connections">Connections</string>
+    <string name="details_retries">Retries</string>
+    <string name="details_started">Started</string>
+    <string name="details_completed_at">Completed</string>
+    <string name="details_resume_support">Resumable</string>
+    <string name="details_yes">Yes</string>
+    <string name="details_no">No</string>
+    <string name="details_error_log">Error log</string>
+    <string name="details_actions">Actions</string>
+    <string name="details_show_more">Show more</string>
+    <string name="details_show_less">Show less</string>
+    <string name="details_copied">Copied to clipboard</string>
+    <string name="details_checksum">Integrity check</string>
+    <string name="details_checksum_expected">Expected checksum</string>
+    <string name="details_checksum_actual">Computed checksum</string>
+    <string name="details_checksum_verify">Verify</string>
+    <string name="details_checksum_ok">Checksum matches — file is intact.</string>
+    <string name="details_checksum_fail">Checksum does NOT match. The file may be corrupted.</string>
+    <string name="details_delete_title">Delete download?</string>
+    <string name="details_delete_msg">You can remove just the entry, or delete the file from storage as well.</string>
+    <string name="details_delete_file">Delete file</string>
+    <string name="details_delete_entry_only">Remove entry only</string>
+</resources>

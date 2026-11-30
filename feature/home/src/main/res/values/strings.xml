@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_title">Vertex</string>
+    <string name="home_online">Online</string>
+    <string name="home_offline">Offline</string>
+    <string name="home_free_label">Free</string>
+    <string name="home_fab_add">New download</string>
+    <string name="home_total_speed">Total speed</string>
+    <string name="home_section_active">Active</string>
+    <string name="home_section_waiting">Waiting</string>
+    <string name="home_section_queue">Queue (%1$d)</string>
+    <string name="home_section_failed">Failed</string>
+    <string name="home_section_paused">Paused</string>
+    <string name="home_section_recent">Recently completed</string>
+    <string name="home_retry_all">Retry all</string>
+    <string name="home_free_space">%1$s free</string>
+    <string name="home_offline_banner">You are offline. Downloads resume automatically when a network is available.</string>
+    <string name="home_empty_title">Nothing here yet</string>
+    <string name="home_empty_message">Add a link to start your first download. Vertex handles the rest — even in the background.</string>
+
+    <string name="card_eta">ETA %1$s</string>
+
+    <string name="queue_drag_handle">Drag to reorder</string>
+    <string name="queue_move_up">Move up</string>
+    <string name="queue_move_down">Move down</string>
+    <string name="queue_priority">Change priority</string>
+    <string name="queue_position_prefix">Queued · </string>
+    <string name="priority_high">High priority</string>
+    <string name="priority_normal">Normal priority</string>
+    <string name="priority_low">Low priority</string>
+
+    <string name="net_wifi">Wi-Fi</string>
+    <string name="net_mobile_data">Mobile data (metered)</string>
+    <string name="net_cellular">Cellular</string>
+    <string name="net_ethernet">Ethernet</string>
+    <string name="net_offline">Offline</string>
+    <string name="home_add_download">Add download</string>
+    <string name="home_search_hint">Search downloads, filenames or URLs</string>
+    <string name="home_clear_search">Clear search</string>
+    <string name="home_filter_all">All</string>
+    <string name="home_filter_active">Active</string>
+    <string name="home_filter_queued">Queued</string>
+    <string name="home_filter_paused">Paused</string>
+    <string name="home_filter_failed">Failed</string>
+    <string name="home_filter_completed">Completed</string>
+</resources>

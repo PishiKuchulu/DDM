@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_download_app"
+        android:shortcutId="add_download"
+        android:shortcutLongLabel="@string/shortcut_add_download"
+        android:shortcutShortLabel="@string/shortcut_add_download">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.vertex.dm.MainActivity"
+            android:targetPackage="com.vertex.dm">
+            <extra android:name="shortcut" android:value="add" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_download_app"
+        android:shortcutId="open_downloads"
+        android:shortcutLongLabel="@string/shortcut_downloads"
+        android:shortcutShortLabel="@string/shortcut_downloads">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.vertex.dm.MainActivity"
+            android:targetPackage="com.vertex.dm">
+            <extra android:name="shortcut" android:value="downloads" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_download_app"
+        android:shortcutId="open_settings"
+        android:shortcutLongLabel="@string/shortcut_settings"
+        android:shortcutShortLabel="@string/shortcut_settings">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.vertex.dm.MainActivity"
+            android:targetPackage="com.vertex.dm">
+            <extra android:name="shortcut" android:value="settings" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="details_title">جزئیات</string>
+    <string name="details_back">بازگشت</string>
+    <string name="details_not_found">دانلود یافت نشد</string>
+    <string name="details_not_found_msg">ممکن است این دانلود حذف شده باشد.</string>
+    <string name="details_size">اندازه</string>
+    <string name="details_downloaded">دانلودشده</string>
+    <string name="details_speed">سرعت</string>
+    <string name="details_eta">زمان باقی‌مانده</string>
+    <string name="details_unknown">نامشخص</string>
+    <string name="details_chunks">بخش‌ها (%1$d اتصال موازی)</string>
+    <string name="details_speed_graph">سرعت در گذر زمان</string>
+    <string name="details_info">اطلاعات</string>
+    <string name="details_url">نشانی</string>
+    <string name="details_path">ذخیره‌شده در</string>
+    <string name="details_category">دسته‌بندی</string>
+    <string name="details_connections">اتصال‌ها</string>
+    <string name="details_retries">تلاش‌های مجدد</string>
+    <string name="details_started">شروع</string>
+    <string name="details_completed_at">تکمیل</string>
+    <string name="details_resume_support">قابل ادامه</string>
+    <string name="details_yes">بله</string>
+    <string name="details_no">خیر</string>
+    <string name="details_error_log">گزارش خطا</string>
+    <string name="details_actions">عملیات</string>
+    <string name="details_show_more">بیشتر</string>
+    <string name="details_show_less">کمتر</string>
+    <string name="details_copied">در کلیپ‌بورد کپی شد</string>
+    <string name="details_checksum">بررسی یکپارچگی</string>
+    <string name="details_checksum_expected">مقدار مورد انتظار</string>
+    <string name="details_checksum_actual">مقدار محاسبه‌شده</string>
+    <string name="details_checksum_verify">بررسی</string>
+    <string name="details_checksum_ok">مقدارها مطابقت دارند — فایل سالم است.</string>
+    <string name="details_checksum_fail">مقدارها مطابقت ندارند! فایل ممکن است خراب باشد.</string>
+    <string name="details_delete_title">دانلود حذف شود؟</string>
+    <string name="details_delete_msg">می‌توانید فقط موارد را حذف کنید یا فایل را نیز از حافظه پاک کنید.</string>
+    <string name="details_delete_file">حذف فایل</string>
+    <string name="details_delete_entry_only">فقط حذف از فهرست</string>
+</resources>

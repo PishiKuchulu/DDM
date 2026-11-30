@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browser_title">Browser</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_forward">Forward</string>
+    <string name="browser_refresh">Refresh</string>
+    <string name="browser_file_detected">Direct file link detected</string>
+    <string name="browser_download">Download with Vertex</string>
+    <string name="browser_note">Vertex downloads only direct file links. Protected, paid or DRM content is not supported.</string>
+</resources>

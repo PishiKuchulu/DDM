@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="add_title">افزودن دانلود</string>
+    <string name="add_back">بازگشت</string>
+    <string name="add_mode_single">یک لینک</string>
+    <string name="add_mode_bulk">چند لینک</string>
+    <string name="add_url_label">لینک دانلود</string>
+    <string name="add_invalid_url">این یک لینک معتبر http(s) به نظر نمی‌رسد.</string>
+    <string name="add_paste">چسباندن</string>
+    <string name="add_probing">در حال بررسی لینک…</string>
+    <string name="add_fetch_info">دریافت اطلاعات فایل</string>
+    <string name="add_probe_failed">اطلاعات لینک خوانده نشد. همچنان می‌توانید دانلود را امتحان کنید.</string>
+    <string name="add_unknown_name">نام فایل نامشخص</string>
+    <string name="add_resumable">قابل ادامه</string>
+    <string name="add_not_resumable">غیرقابل ادامه</string>
+
+    <string name="add_bulk_label">لینک‌ها (هر خط یک لینک)</string>
+    <string name="add_paste_all">چسباندن لینک‌ها</string>
+    <string name="add_import_txt">درون‌ریزی .txt</string>
+    <string name="add_bulk_valid">%1$d لینک معتبر آماده است</string>
+    <string name="add_bulk_invalid">%1$d خط نامعتبر نادیده گرفته می‌شود</string>
+
+    <string name="add_save_location">محل ذخیره</string>
+    <string name="add_location_default">پوشه دانلود برنامه (پیش‌فرض)</string>
+    <string name="add_location_custom">پوشه دلخواه انتخاب شده</string>
+    <string name="add_choose_folder">انتخاب پوشه</string>
+    <string name="add_location_reset">استفاده از پیش‌فرض</string>
+
+    <string name="add_advanced">گزینه‌های پیشرفته</string>
+    <string name="add_show">نمایش</string>
+    <string name="add_hide">پنهان</string>
+    <string name="add_filename">نام فایل</string>
+    <string name="add_category">دسته‌بندی</string>
+    <string name="add_connections">تعداد اتصال: %1$d</string>
+    <string name="add_speed_limit">محدودیت سرعت (کیلوبایت/ثانیه، خالی = نامحدود)</string>
+    <string name="add_speed_limit_hint">فقط برای همین دانلود اعمال می‌شود</string>
+    <string name="add_user_agent">عامل کاربر (User Agent)</string>
+    <string name="add_referrer">ارجاع‌دهنده (Referrer)</string>
+    <string name="add_headers">سرصفحه‌های سفارشی</string>
+    <string name="add_headers_hint">هر خط یکی، به شکل: Key: Value</string>
+    <string name="add_checksum_algo">الگوریتم کنترل جمع</string>
+    <string name="add_checksum_expected">مقدار مورد انتظار کنترل جمع</string>
+    <string name="add_require_charging">فقط هنگام شارژ شدن</string>
+    <string name="add_require_wifi">فقط از طریق وای‌فای</string>
+    <string name="add_start_now">شروع دانلود</string>
+    <string name="add_to_queue">افزودن به صف</string>
+    <string name="add_added">دانلود افزوده شد (%1$d)</string>
+    <string name="add_added_count">%1$d دانلود افزوده شد</string>
+    <string name="add_duplicate">این لینک در حال دانلود است.</string>
+    <string name="add_failed">افزودن این دانلود ممکن نشد.</string>
+
+<string name="add_conflict_title">فایل از قبل وجود دارد</string>
+    <string name="add_conflict_text">«%1$s» از قبل در پوشه مقصد وجود دارد. آورورا چه کند؟</string>
+    <string name="add_conflict_overwrite">جایگزینی</string>
+    <string name="add_conflict_keep_both">نگه‌داشتن هر دو</string>
+    <string name="add_import_torrent">وارد کردن فایل .torrent</string>
+    <string name="add_torrent_import_failed">وارد کردن فایل تورنت ناموفق بود</string>
+
+    <string name="add_destination_title">مقصد دانلود</string>
+    <string name="add_destination_app">پوشه دانلود برنامه</string>
+    <string name="add_destination_custom">پوشه پیش‌فرض انتخاب‌شده در تنظیمات</string>
+    <string name="add_destination_settings_hint">مسیر پیش‌فرض را از تنظیمات ← عمومی تغییر دهید.</string>
+    <string name="add_quick_title">افزودن دانلود</string>
+    <string name="add_bulk_mode_title">افزودن چند دانلود</string>
+    <string name="add_destination_ready">آماده است. دانلودها از مسیر پیش‌فرض تنظیمات استفاده می‌کنند.</string>
+    <string name="add_destination_setup">برای اینکه هر بار مسیر انتخاب نکنید، مقصد پیش‌فرض را از تنظیمات تعیین کنید.</string>
+    <string name="add_http_warning">این دانلود از HTTP (بدون رمزنگاری) استفاده می‌کند. در صورت امکان HTTPS را ترجیح دهید.</string>
+</resources>
