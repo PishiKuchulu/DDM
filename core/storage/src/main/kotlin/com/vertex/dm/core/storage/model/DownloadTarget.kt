@@ -27,12 +27,4 @@ sealed interface DownloadTarget {
         val fileName: String,
         val mimeType: String?,
     ) : DownloadTarget
-
-    data class MediaStoreEntry(
-        /** MediaStore collection uri. */
-        val collection: String,
-        val relativePath: String,
-        val fileName: String,
-        val mimeType: String,
-    ) : DownloadTarget
 }

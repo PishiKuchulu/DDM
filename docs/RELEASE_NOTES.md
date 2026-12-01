@@ -1,4 +1,27 @@
-# Vertex Download Manager — 1.10.0
+# Dragon Download Manager — 1.12.0
+
+## Rebrand
+- Renamed Vertex Download Manager to Dragon Download Manager (DDM). Application ID `com.vertex.dm` and all package names are unchanged.
+- New dragon launcher icon, adaptive-icon foreground/monochrome art and splash art.
+- App name, widget title and Quick Settings tile label updated in English and Persian (brand name kept in English in Persian strings).
+
+## Release signing
+- `app/build.gradle.kts` now reads release signing from `keystore.properties` at the repo root when that file exists; without it the release build still configures, unsigned.
+- Only `keystore.properties.example` (placeholder values) is committed. No keystore, password or `.p12` is in the repo.
+
+## Fixes
+- Settings now expose the default max-retries control (0–20), wired to `setDefaultMaxRetries`.
+- Removed the dead analytics and crash-reporting switches: no such SDK exists and the app collects no analytics and sends no crash reports. (DataStore keys left in place.)
+- App lock: unlock requires a 6-digit minimum PIN, matching the 6–12 creation policy; five consecutive wrong PINs trigger a lockout starting at 30 seconds and doubling up to 5 minutes.
+- Files: torrent result directories now open as folders and delete recursively; open/share/delete failures are shown in a snackbar instead of being swallowed.
+- Widget pause/resume action now uses `getForegroundService` on API 26+ instead of `getService`.
+- Removed the no-op `LaunchedEffect` in the browser and the unused `autoStart` state/setter in Add Download.
+
+## Verification
+- Static source review completed. Local Gradle verification is blocked for this agent (build execution belongs to the coordinator); therefore this checkpoint is **not** marked BUILD_VERIFIED by this workspace.
+- 229 `@Test` methods present in the source tree (counted by grep); execution pending.
+
+# Dragon Download Manager — 1.10.0
 
 ## Phase F2 — BitTorrent Download Engine
 - Activated jlibtorrent-backed torrent execution for `.torrent` and Magnet sources.

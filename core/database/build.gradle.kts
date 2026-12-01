@@ -22,6 +22,12 @@ android {
     }
 }
 
+// Room schema export: generated schemas land in core/database/schemas and
+// are committed, so future migrations are validated against them.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     api(project(":core:common"))
 

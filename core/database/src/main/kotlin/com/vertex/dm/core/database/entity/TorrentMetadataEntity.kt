@@ -2,12 +2,21 @@ package com.vertex.dm.core.database.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
 import androidx.room.Index
 
 /** Durable F1 torrent metadata. One row belongs to exactly one download row. */
 @Entity(
     tableName = "torrent_metadata",
+    foreignKeys = [
+        ForeignKey(
+            entity = DownloadEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["download_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
     indices = [
         Index(value = ["info_hash_v1"], unique = true),
         Index(value = ["info_hash_v2"], unique = true),

@@ -92,7 +92,14 @@ class VertexDownloadWidget : AppWidgetProvider() {
 
     private fun servicePendingIntent(context: Context, action: String): PendingIntent {
         val intent = Intent(context, DownloadService::class.java).setAction(action)
-        return PendingIntent.getService(context, action.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag())
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag()
+        // A widget tap is a background trigger: on API 26+ the service must
+        // be started as a foreground service, otherwise the start is dropped.
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(context, action.hashCode(), intent, flags)
+        } else {
+            PendingIntent.getService(context, action.hashCode(), intent, flags)
+        }
     }
 
     private fun immutableFlag(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0

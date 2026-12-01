@@ -19,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -391,6 +393,20 @@ private fun DownloadsSection(prefs: UserPreferences, viewModel: SettingsViewMode
                 Switch(checked = prefs.autoRetry, onCheckedChange = viewModel::setAutoRetry)
             },
         )
+        if (prefs.autoRetry) {
+            Column {
+                Text(
+                    stringResource(R.string.settings_auto_retry_sub, prefs.defaultMaxRetries),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Slider(
+                    value = prefs.defaultMaxRetries.toFloat(),
+                    onValueChange = { viewModel.setDefaultMaxRetries(it.toInt()) },
+                    valueRange = 0f..20f,
+                    steps = 19,
+                )
+            }
+        }
         SettingRow(
             title = stringResource(R.string.settings_completed_notif),
             trailing = {
@@ -747,23 +763,6 @@ private fun PrivacySection(
                 Switch(
                     checked = prefs.clipboardSuggestionEnabled,
                     onCheckedChange = viewModel::setClipboardSuggestion,
-                )
-            },
-        )
-        SettingRow(
-            title = stringResource(R.string.settings_analytics),
-            subtitle = stringResource(R.string.settings_analytics_sub),
-            trailing = {
-                Switch(checked = prefs.analyticsOptIn, onCheckedChange = viewModel::setAnalytics)
-            },
-        )
-        SettingRow(
-            title = stringResource(R.string.settings_crash),
-            subtitle = stringResource(R.string.settings_crash_sub),
-            trailing = {
-                Switch(
-                    checked = prefs.crashReportingOptIn,
-                    onCheckedChange = viewModel::setCrashReporting,
                 )
             },
         )

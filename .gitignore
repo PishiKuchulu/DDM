@@ -3,11 +3,14 @@
 /local.properties
 /.idea
 .DS_Store
-/build
+build/
+.kotlin/
 /captures
 .externalNativeBuild
 .cxx
 local.properties
 *.keystore
 *.jks
+keystore.properties
+*.p12
 !debug.keystore

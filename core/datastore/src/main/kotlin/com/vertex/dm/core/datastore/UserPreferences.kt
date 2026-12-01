@@ -27,8 +27,8 @@ data class UserPreferences(
     val maxConnectionsPerServer: Int = 0,
     /** Bytes per second, 0 = unlimited. */
     val globalSpeedLimitBps: Long = 0L,
-    /** Legacy preference retained for compatibility; app startup never auto-resumes downloads. */
-    val autoResume: Boolean = false,
+    /** Resume eligible downloads automatically; defaults to true like the DataStore fallback. */
+    val autoResume: Boolean = true,
     val autoRetry: Boolean = true,
     val defaultMaxRetries: Int = 3,
     val showCompletedNotification: Boolean = true,

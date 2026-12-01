@@ -42,6 +42,11 @@ class TorrentEngine(
 
     private val handles = ConcurrentHashMap<Long, TorrentHandle>()
 
+    // libtorrent reports no paused member in its status snapshot, and this
+    // engine is the only caller of handle.pause()/resume(), so it tracks
+    // the paused set itself.
+    private val pausedIds = ConcurrentHashMap.newKeySet<Long>()
+
     suspend fun run(
         downloadId: Long,
         source: Source,
@@ -57,6 +62,7 @@ class TorrentEngine(
                 "downloads/torrents/$downloadId",
             ).apply { mkdirs() }
 
+            var result: Result? = null
             try {
                 val handle = add(source, workDir)
                 handles[downloadId] = handle
@@ -81,7 +87,7 @@ class TorrentEngine(
                         peers = status.numPeers(),
                         progress = status.progress().toFloat().coerceIn(0f, 1f),
                         finished = status.isFinished(),
-                        paused = status.isPaused(),
+                        paused = pausedIds.contains(downloadId),
                     )
                     onSnapshot(snapshot)
                     if (snapshot.finished) {
@@ -89,11 +95,12 @@ class TorrentEngine(
                         // libtorrent may otherwise retain file descriptors while SAF moves/copies data.
                         sessionManager.remove(handle)
                         handles.remove(downloadId, handle)
-                        return@withContext Result(
+                        result = Result(
                             directory = workDir,
                             downloadedBytes = done,
                             totalBytes = total,
                         )
+                        break
                     }
                     delay(POLL_INTERVAL_MS)
                 }
@@ -109,22 +116,31 @@ class TorrentEngine(
                 throw t
             } finally {
                 handles.remove(downloadId)
+                pausedIds.remove(downloadId)
             }
+            result ?: throw IllegalStateException("Torrent run ended without a result")
         }
     }
 
     suspend fun pause(downloadId: Long) = withContext(Dispatchers.IO) {
-        handles[downloadId]?.takeIf { it.isValid() }?.pause()
+        handles[downloadId]?.takeIf { it.isValid() }?.let {
+            it.pause()
+            pausedIds.add(downloadId)
+        }
     }
 
     suspend fun resume(downloadId: Long) = withContext(Dispatchers.IO) {
-        handles[downloadId]?.takeIf { it.isValid() }?.resume()
+        handles[downloadId]?.takeIf { it.isValid() }?.let {
+            it.resume()
+            pausedIds.remove(downloadId)
+        }
     }
 
     suspend fun cancel(downloadId: Long, deleteData: Boolean) = withContext(Dispatchers.IO) {
         handles.remove(downloadId)?.let { handle ->
             if (handle.isValid()) sessionManager.remove(handle)
         }
+        pausedIds.remove(downloadId)
         if (deleteData) torrentDirectory(downloadId).deleteRecursively()
     }
 

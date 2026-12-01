@@ -49,7 +49,6 @@ data class AddDownloadUiState(
     val category: DownloadCategory? = null,
     val requiresCharging: Boolean = false,
     val requiresUnmeteredNetwork: Boolean = false,
-    val autoStart: Boolean = false,
     val userAgent: String = "",
     val referrer: String = "",
     val headersText: String = "",
@@ -99,7 +98,7 @@ class AddDownloadViewModel @Inject constructor(
         stateInternal.update { it.copy(saveLocationTreeUri = uri.toString()) }
     }
 
-    /** Imports a local .torrent file and, when configured for auto-start, queues it. */
+    /** Imports a local .torrent file and queues it without starting it. */
     fun onTorrentImported(uri: android.net.Uri) {
         viewModelScope.launch {
             val data = runCatching {
@@ -153,9 +152,6 @@ class AddDownloadViewModel @Inject constructor(
                     userAgent = prefs.userAgent,
                     globalConflictPolicy = prefs.filenameConflictPolicy,
                     clipboardSuggestionEnabled = prefs.clipboardSuggestionEnabled,
-                    // New downloads are always queued. Starting is an explicit
-                    // user action; the legacy preference is intentionally ignored.
-                    autoStart = false,
                 )
             }
         }
@@ -225,10 +221,6 @@ class AddDownloadViewModel @Inject constructor(
 
     fun onRequiresUnmeteredChange(enabled: Boolean) {
         stateInternal.update { it.copy(requiresUnmeteredNetwork = enabled) }
-    }
-
-    fun onAutoStartChange(enabled: Boolean) {
-        stateInternal.update { it.copy(autoStart = enabled) }
     }
 
     fun onUserAgentChange(value: String) {

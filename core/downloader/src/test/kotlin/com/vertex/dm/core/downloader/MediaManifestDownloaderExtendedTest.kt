@@ -132,6 +132,93 @@ class MediaManifestDownloaderExtendedTest {
         }
     }
 
+    @Test fun `hls rejects BYTERANGE segments`() = runTest {
+        serve("/playlist.m3u8" to "#EXTM3U\n#EXT-X-BYTERANGE:100@0\n#EXTINF:1,\n/a.ts\n#EXT-X-ENDLIST\n")
+        try {
+            downloadHls()
+            fail("BYTERANGE playlist must be rejected")
+        } catch (e: IOException) {
+            assertTrue(e.message!!, e.message!!.contains("BYTERANGE", ignoreCase = true))
+        }
+    }
+
+    @Test fun `hls rejects multiple EXT-X-MAP entries`() = runTest {
+        serve("/playlist.m3u8" to "#EXTM3U\n#EXT-X-MAP:URI=\"i1.ts\"\n#EXT-X-MAP:URI=\"i2.ts\"\n#EXTINF:1,\n/a.ts\n#EXT-X-ENDLIST\n")
+        try {
+            downloadHls()
+            fail("Multi-MAP playlist must be rejected")
+        } catch (e: IOException) {
+            assertTrue(e.message!!, e.message!!.contains("MAP", ignoreCase = true))
+        }
+    }
+
+    @Test fun `hls rejects cross-host segments`() = runTest {
+        val manifestHost = server.url("/").host
+        val otherHost = if (manifestHost == "localhost") "127.0.0.1" else "localhost"
+        serve("/playlist.m3u8" to "#EXTM3U\n#EXTINF:1,\nhttp://$otherHost:${server.port}/a.ts\n#EXT-X-ENDLIST\n")
+        try {
+            downloadHls()
+            fail("Cross-host segment must be rejected")
+        } catch (e: IOException) {
+            assertTrue(e.message!!, e.message!!.contains("differs from manifest host", ignoreCase = true))
+        }
+    }
+
+    @Test fun `hls reuses only size-validated segments`() = runTest {
+        val dir = dir()
+        val partDir = java.io.File(dir, "segments").apply { mkdirs() }
+        java.io.File(partDir, "000000.part").writeText("AAA")
+        java.io.File(partDir, "000000.size").writeText("3")
+        // /a.ts is deliberately not served: the run must not fetch it.
+        serve(
+            "/playlist.m3u8" to "#EXTM3U\n#EXTINF:1,\n/a.ts\n#EXTINF:1,\n/b.ts\n#EXT-X-ENDLIST\n",
+            "/b.ts" to "BBB",
+        )
+        val result = MediaManifestDownloader().download(
+            client, server.url("/playlist.m3u8").toString(), dir, "video.ts",
+            MediaManifestDownloader.Kind.HLS, emptyMap(),
+        )
+        assertEquals("AAABBB", result.file.readText())
+    }
+
+    @Test fun `hls re-downloads a partial segment whose size is unknown`() = runTest {
+        val dir = dir()
+        val partDir = java.io.File(dir, "segments").apply { mkdirs() }
+        java.io.File(partDir, "000000.part").writeText("AA")
+        serve(
+            "/playlist.m3u8" to "#EXTM3U\n#EXTINF:1,\n/a.ts\n#EXTINF:1,\n/b.ts\n#EXT-X-ENDLIST\n",
+            "/a.ts" to "AAA",
+            "/b.ts" to "BBB",
+        )
+        val result = MediaManifestDownloader().download(
+            client, server.url("/playlist.m3u8").toString(), dir, "video.ts",
+            MediaManifestDownloader.Kind.HLS, emptyMap(),
+        )
+        assertEquals("AAABBB", result.file.readText())
+    }
+
+    @Test fun `dash rejects formatted number templates`() = runTest {
+        val mpd = """<?xml version="1.0"?><MPD mediaPresentationDuration="PT4S"><Period><AdaptationSet><Representation><BaseURL>${server.url("/")}</BaseURL><SegmentTemplate timescale="1" media="s-${'$'}Number%05d${'$'}.m4s" startNumber="1" duration="2"/></Representation></AdaptationSet></Period></MPD>"""
+        serve("/manifest.mpd" to mpd)
+        try {
+            downloadDash()
+            fail("Formatted Number template must be rejected")
+        } catch (e: IOException) {
+            assertTrue(e.message!!, e.message!!.contains("unsupported", ignoreCase = true))
+        }
+    }
+
+    @Test fun `dash rejects RepresentationID templates`() = runTest {
+        val mpd = """<?xml version="1.0"?><MPD mediaPresentationDuration="PT4S"><Period><AdaptationSet><Representation><BaseURL>${server.url("/")}</BaseURL><SegmentTemplate timescale="1" media="s-${'$'}RepresentationID${'$'}.m4s" startNumber="1" duration="2"/></Representation></AdaptationSet></Period></MPD>"""
+        serve("/manifest.mpd" to mpd)
+        try {
+            downloadDash()
+            fail("RepresentationID template must be rejected")
+        } catch (e: IOException) {
+            assertTrue(e.message!!, e.message!!.contains("unsupported", ignoreCase = true))
+        }
+    }
+
     // ----------------------------------------------------------------- DASH
 
     @Test fun `dash segment timeline with explicit t and multiple entries`() = runTest {

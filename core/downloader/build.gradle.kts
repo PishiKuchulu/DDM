@@ -29,7 +29,6 @@ dependencies {
     implementation(project(":core:storage"))
     implementation(project(":core:datastore"))
     implementation(project(":core:torrent"))
-    implementation(project(":core:datastore"))
 
     implementation(libs.okhttp)
     implementation(libs.androidx.core.ktx)

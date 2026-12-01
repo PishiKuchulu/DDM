@@ -33,7 +33,7 @@ interface DownloadDao {
           AND status IN ('QUEUED', 'PREPARING', 'DOWNLOADING',
                          'WAITING_FOR_NETWORK', 'WAITING_FOR_WIFI',
                          'WAITING_FOR_STORAGE', 'WAITING_FOR_BATTERY', 'WAITING_FOR_SCHEDULE', 'PAUSED')
-        ORDER BY priority DESC, queue_order ASC
+        ORDER BY CASE priority WHEN 'HIGH' THEN 2 WHEN 'NORMAL' THEN 1 ELSE 0 END DESC, queue_order ASC
         """
     )
     suspend fun getQueue(): List<DownloadEntity>
@@ -45,7 +45,7 @@ interface DownloadDao {
           AND status IN ('QUEUED', 'PREPARING', 'DOWNLOADING',
                          'WAITING_FOR_NETWORK', 'WAITING_FOR_WIFI',
                          'WAITING_FOR_STORAGE', 'WAITING_FOR_BATTERY', 'WAITING_FOR_SCHEDULE')
-        ORDER BY priority DESC, queue_order ASC
+        ORDER BY CASE priority WHEN 'HIGH' THEN 2 WHEN 'NORMAL' THEN 1 ELSE 0 END DESC, queue_order ASC
         """
     )
     fun observeActiveOrWaiting(): Flow<List<DownloadEntity>>

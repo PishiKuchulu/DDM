@@ -143,9 +143,6 @@ class SettingsViewModel @Inject constructor(
     fun setClipboardSuggestion(enabled: Boolean) =
         launch { settings.setClipboardSuggestion(enabled) }
 
-    fun setAnalytics(enabled: Boolean) = launch { settings.setAnalyticsOptIn(enabled) }
-    fun setCrashReporting(enabled: Boolean) = launch { settings.setCrashReportingOptIn(enabled) }
-
     fun setAppLockPin(pin: String) = launch {
         settings.setAppLockPin(pinCredentialStore.createVerifier(pin))
     }

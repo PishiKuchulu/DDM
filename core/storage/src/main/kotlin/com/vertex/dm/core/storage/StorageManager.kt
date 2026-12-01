@@ -1,11 +1,9 @@
 package com.vertex.dm.core.storage
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
-import android.provider.MediaStore
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.vertex.dm.core.common.ConflictPolicy
 import com.vertex.dm.core.common.DownloadCategory
@@ -24,8 +22,6 @@ import javax.inject.Singleton
  * Storage strategy (scoped-storage compliant):
  * - Default: app-specific external "Downloads" dir — no permission needed.
  * - User-selected SAF folder — full control, persisted tree uri.
- * - Public MediaStore collections for media categories when the user chooses
- *   the "public" default location.
  *
  * `MANAGE_EXTERNAL_STORAGE` is intentionally never requested.
  */
@@ -48,12 +44,35 @@ class StorageManager @Inject constructor(
 
     fun freeBytesAtTree(treeUri: String?): Long {
         if (treeUri == null) return freeBytesAtPrivateDir()
-        return runCatching {
-            val file = DocumentFile.fromTreeUri(context, Uri.parse(treeUri)) ?: return 0L
-            // DocumentFile has no direct stat; fall back to global external storage.
-            val stat = android.os.StatFs(Environment.getExternalStorageDirectory().absolutePath)
-            stat.availableBytes
-        }.getOrDefault(0L)
+        val uri = runCatching { Uri.parse(treeUri) }.getOrNull() ?: return 0L
+        // ExternalStorageProvider encodes the volume in the tree document id:
+        // "primary:..." lives on primary external storage, "<uuid>:..." on
+        // another volume. Only a primary tree may use the StatFs fallback.
+        val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+        if (docId != null && docId.substringBefore(':') == "primary") {
+            return runCatching {
+                val stat = android.os.StatFs(Environment.getExternalStorageDirectory().absolutePath)
+                stat.availableBytes
+            }.getOrDefault(0L)
+        }
+        // Non-primary tree: measure its own volume with fstatvfs on a
+        // descriptor from the tree (or one of its files). When neither opens,
+        // the free space is unknown — return 0 rather than report the
+        // primary volume, which could be a different disk entirely.
+        val probeUris = runCatching {
+            val tree = DocumentFile.fromTreeUri(context, uri)
+            listOf(uri) + (tree?.listFiles().orEmpty().firstOrNull { it.isFile }?.uri?.let { listOf(it) }.orEmpty())
+        }.getOrDefault(listOf(uri))
+        for (probe in probeUris) {
+            val bytes = runCatching {
+                context.contentResolver.openFileDescriptor(probe, "r")?.use { pfd ->
+                    val st = android.system.Os.fstatvfs(pfd.fileDescriptor)
+                    st.f_bavail * st.f_frsize
+                }
+            }.getOrNull()
+            if (bytes != null) return bytes
+        }
+        return 0L
     }
 
     /**
@@ -80,7 +99,7 @@ class StorageManager @Inject constructor(
     }
 
     /**
-     * Creates the destination (file/SAF document/MediaStore entry) honoring
+     * Creates the destination (file/SAF document) honoring
      * the file-exists [policy]: OVERWRITE replaces, AUTO_RENAME keeps both
      * ("name (1).ext"), ASK degrades to AUTO_RENAME once the download already
      * runs in the background (the ask happens in the add-download UI).
@@ -94,9 +113,20 @@ class StorageManager @Inject constructor(
             if (file.exists() && policy != ConflictPolicy.OVERWRITE) {
                 file = uniqueFile(target.directory, target.fileName)
             }
-            if (file.exists()) file.delete()
             file.parentFile?.mkdirs()
-            file.createNewFile()
+            // createNewFile is the atomic check: it only succeeds when the
+            // file did not exist. On a lost race, retry with a fresh unique
+            // name (or replace, for OVERWRITE) instead of trusting exists().
+            while (true) {
+                if (file.createNewFile()) break
+                if (policy == ConflictPolicy.OVERWRITE) {
+                    if (!file.delete() || !file.createNewFile()) {
+                        throw IOException("Could not replace ${file.name}")
+                    }
+                    break
+                }
+                file = uniqueFile(target.directory, target.fileName)
+            }
             DownloadTarget.Prepared(target, Uri.fromFile(file).toString(), file.name)
         }
 
@@ -116,10 +146,9 @@ class StorageManager @Inject constructor(
             DownloadTarget.Prepared(target, doc.uri.toString(), name)
         }
 
-        is DownloadTarget.MediaStoreEntry -> {
-            val uri = insertMediaStore(target)
-            DownloadTarget.Prepared(target, uri.toString(), target.fileName)
-        }
+        // MediaStore destinations were removed: resolveTarget never creates
+        // them, so reaching here means a stale caller.
+        else -> throw UnsupportedOperationException("MediaStore destinations are not supported")
     }
 
     /** True if the destination already has a file with this name. */
@@ -128,7 +157,7 @@ class StorageManager @Inject constructor(
         is DownloadTarget.SafDocument ->
             DocumentFile.fromTreeUri(context, Uri.parse(target.treeUri))
                 ?.findFile(target.fileName) != null
-        is DownloadTarget.MediaStoreEntry -> false // unique MediaStore URIs
+        else -> throw UnsupportedOperationException("MediaStore destinations are not supported")
     }
 
     /** "photo.jpg" → "photo (1).jpg", "photo (1).jpg" → "photo (2).jpg", … */
@@ -282,8 +311,7 @@ class StorageManager @Inject constructor(
         is DownloadTarget.SafDocument ->
             DocumentFile.fromTreeUri(context, Uri.parse(t.treeUri))
                 ?.findFile(t.fileName)?.delete() ?: false
-        is DownloadTarget.MediaStoreEntry ->
-            context.contentResolver.delete(Uri.parse(prepared.uri), null, null) > 0
+        else -> throw UnsupportedOperationException("MediaStore destinations are not supported")
     }
 
     fun fileExistsAndSize(prepared: DownloadTarget.Prepared): Long = runCatching {
@@ -304,59 +332,7 @@ class StorageManager @Inject constructor(
         }
     }.getOrDefault(-1L)
 
-    private fun insertMediaStore(target: DownloadTarget.MediaStoreEntry): Uri {
-        val resolver = context.contentResolver
-        val collectionUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            when (target.collection) {
-                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY).toString() ->
-                    MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                else -> Uri.parse(target.collection)
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        }
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, target.fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, target.mimeType)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, target.relativePath)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-        }
-        return resolver.insert(collectionUri, values)
-            ?: throw IOException("MediaStore insert failed")
-    }
-
-    /** Marks a MediaStore file complete after successful assembly. */
-    fun finalizeMediaStore(prepared: DownloadTarget.Prepared) {
-        val target = prepared.target
-        if (target is DownloadTarget.MediaStoreEntry &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-        ) {
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.IS_PENDING, 0)
-            }
-            context.contentResolver.update(
-                Uri.parse(prepared.uri),
-                values,
-                null,
-                null,
-            )
-        }
-    }
-
     companion object {
-        fun mediaCollectionFor(category: DownloadCategory): String =
-            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY).toString()
-
-        fun relativePathFor(category: DownloadCategory): String = when (category) {
-            DownloadCategory.VIDEO -> Environment.DIRECTORY_MOVIES + "/Vertex"
-            DownloadCategory.MUSIC -> Environment.DIRECTORY_MUSIC + "/Vertex"
-            DownloadCategory.IMAGE -> Environment.DIRECTORY_PICTURES + "/Vertex"
-            else -> Environment.DIRECTORY_DOWNLOADS + "/Vertex"
-        }
-
         /** Pure naming rule, isolated so it can be unit-tested without Context. */
         fun uniqueNameForAttempt(base: String, attempt: Int): String {
             val dot = base.lastIndexOf('.')

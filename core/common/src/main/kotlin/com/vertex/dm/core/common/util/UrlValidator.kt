@@ -25,11 +25,12 @@ object UrlValidator {
             return runCatching {
                 val uri = URI(trimmed)
                 if (!uri.scheme.equals("magnet", ignoreCase = true)) return@runCatching null
-                if (uri.rawQuery.isNullOrBlank()) return@runCatching null
-                val hasBtih = uri.rawQuery.orEmpty().split('&').any { part ->
-                    val key = part.substringBefore('=', part).let {
-                        runCatching { java.net.URLDecoder.decode(it, Charsets.UTF_8.name()) }.getOrDefault(it)
-                    }
+                // Magnet URIs are opaque, so rawQuery is always null; the
+                // query lives in the scheme-specific part after the '?'.
+                val query = uri.rawSchemeSpecificPart?.removePrefix("?").orEmpty()
+                if (query.isBlank()) return@runCatching null
+                val hasBtih = query.split('&').any { part ->
+                    val key = percentDecode(part.substringBefore('=', part))
                     key.equals("xt", ignoreCase = true) &&
                         part.substringAfter('=', "").let { value ->
                             value.contains("urn:btih:", ignoreCase = true) ||
@@ -53,6 +54,34 @@ object UrlValidator {
     }
 
     fun isValid(raw: String): Boolean = normalize(raw) != null
+
+    /**
+     * Percent-decodes %XX sequences as UTF-8. Unlike [java.net.URLDecoder]
+     * this leaves '+' as a literal plus: '+' is only a space in
+     * application/x-www-form-urlencoded bodies, never in URIs, magnet
+     * queries, paths or Content-Disposition values.
+     */
+    fun percentDecode(value: String): String {
+        if ('%' !in value) return value
+        val bytes = java.io.ByteArrayOutputStream(value.length)
+        var i = 0
+        while (i < value.length) {
+            val c = value[i]
+            if (c == '%' && i + 2 < value.length) {
+                val hi = Character.digit(value[i + 1], 16)
+                val lo = Character.digit(value[i + 2], 16)
+                if (hi != -1 && lo != -1) {
+                    bytes.write((hi shl 4) or lo)
+                    i += 3
+                    continue
+                }
+            }
+            // Malformed '%' is kept literally; other chars go in as UTF-8.
+            bytes.write(c.toString().toByteArray(Charsets.UTF_8))
+            i++
+        }
+        return String(bytes.toByteArray(), Charsets.UTF_8)
+    }
 
     /**
      * Extracts every valid supported download link from free-form text, preserving order and

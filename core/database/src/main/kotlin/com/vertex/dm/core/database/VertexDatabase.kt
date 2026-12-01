@@ -21,7 +21,7 @@ import com.vertex.dm.core.database.entity.TorrentMetadataEntity
         TorrentMetadataEntity::class,
     ],
     version = 5,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class VertexDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao

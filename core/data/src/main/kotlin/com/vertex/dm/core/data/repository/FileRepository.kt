@@ -75,7 +75,10 @@ class FileRepositoryImpl @Inject constructor(
         val deleted = runCatching {
             val uri = Uri.parse(completed.filePath)
             if (uri.scheme == "file") {
-                File(uri.path!!).delete()
+                // Torrent results are directories; File.delete() fails on
+                // non-empty dirs, so remove the whole tree instead.
+                val target = File(uri.path!!)
+                if (target.isDirectory) target.deleteRecursively() else target.delete()
             } else {
                 context.contentResolver.delete(uri, null, null) > 0
             }

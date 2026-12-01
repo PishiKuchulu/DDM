@@ -98,7 +98,9 @@ class FileNameParserTest {
     fun `truncation keeps a usable extension`() {
         val longBase = "x".repeat(300)
         val name = FileNameParser.sanitize("$longBase.tar.gz")
-        assertThat(name.length).isAtMost(180)
+        // D8 (1.12.0): names are truncated by UTF-8 byte length to 255 bytes,
+        // not by the old 180-character limit.
+        assertThat(name.toByteArray(Charsets.UTF_8).size).isAtMost(255)
         assertThat(name).endsWith(".gz")
         assertThat(name).startsWith("xxx")
     }

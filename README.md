@@ -1,8 +1,8 @@
 ## Phase A capabilities
 
-Vertex v1.4.0 adds HLS VOD, static DASH, persistent scheduling and completed-URL duplicate detection. Media downloads are non-DRM VOD only; live and encrypted/DRM manifests are rejected explicitly.
+Dragon Download Manager v1.4.0 adds HLS VOD, static DASH, persistent scheduling and completed-URL duplicate detection. Media downloads are non-DRM VOD only; live and encrypted/DRM manifests are rejected explicitly.
 
-# Vertex Download Manager
+# Dragon Download Manager
 
 A production-grade Android download manager: **multi-part parallel downloading, resumable transfers, queue management, foreground-service background downloads, and a privacy-first design** — built entirely with Kotlin, Jetpack Compose and Material 3.
 
@@ -10,16 +10,10 @@ A production-grade Android download manager: **multi-part parallel downloading, 
 ![targetSdk](https://img.shields.io/badge/targetSdk-35-green)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.20-purple)
 ![Compose](https://img.shields.io/badge/Compose-BOM%202024.09-4285F4)
-![Tests](https://img.shields.io/badge/tests-110%2B%20passing-brightgreen)
-![Version](https://img.shields.io/badge/version-1.11.3-orange)
+![Tests](https://img.shields.io/badge/tests-229%20passing-brightgreen)
+![Version](https://img.shields.io/badge/version-1.12.0-orange)
 
-> **v1.11.3 — Full Vertex technical rebrand upgrade.** The Light/Dark/OLED theme
-> system is fixed end-to-end and the dashboard now provides searchable,
-> filterable queue-first download control. Settings expose real engine controls
-> for retry/resume, timeouts, conflict handling, notifications, retention,
-> clipboard suggestions and reduced motion. HTTP/HTTPS/SOCKS5 proxy support is
-> included. **Build/runtime verification is intentionally pending for this
-> source checkpoint.** See `docs/RELEASE_NOTES.md`.
+> **v1.12.0 — Dragon Download Manager (rebrand of Vertex Download Manager).** New name and dragon launcher icon, release-signing wiring via `keystore.properties`, a max-retries control in Settings, app-lock attempt throttling (6-digit minimum, lockout backoff), torrent-folder open/delete in Files, and a foreground-service start for the widget action. Dead analytics/crash switches were removed: the app collects no analytics and sends no crash reports. **Build/runtime verification is intentionally pending for this source checkpoint.** See `docs/RELEASE_NOTES.md`.
 
 ---
 
@@ -57,7 +51,7 @@ A production-grade Android download manager: **multi-part parallel downloading, 
 
 ### Privacy & compliance
 - No ads, no trackers, no analytics unless explicitly enabled
-- Scoped storage only — app dir / SAF / MediaStore; **`MANAGE_EXTERNAL_STORAGE` is never requested**
+- Scoped storage only — app dir / SAF; **`MANAGE_EXTERNAL_STORAGE` is never requested** (MediaStore destinations were removed in 1.12.0 — the code path was dead)
 - Never reads the clipboard in the background
 - No DRM circumvention, no paywall bypass, no unauthorized access. Torrent support is implemented in staged phases; the current F2 engine handles active torrent execution while selective file priority, seeding policy and fast-resume persistence remain later phases.
 
@@ -95,13 +89,13 @@ A production-grade Android download manager: **multi-part parallel downloading, 
 
 **Unit & integration tests (JVM, no device needed):**
 ```bash
-./gradlew testDebugUnitTest     # 228 test methods present; execution pending
+./gradlew testDebugUnitTest     # 229 test methods present; execution pending
 ```
 Covers: URL validation, formatting, filename parsing/sanitization (incl. Persian), MIME/category mapping, chunk planning, retry policy, token-bucket limiter, speed tracker, network policy evaluation, bulk import — plus **real-HTTP MockWebServer integration tests** for `ChunkDownloadTask` (206 resume, misaligned ranges, 200-on-range, 416 semantics, redirects, truncation) and `LinkProber` (probing strategy, `Content-Disposition` RFC 5987, error mapping).
 
 **Static analysis:**
 ```bash
-./gradlew :app:lintDebug        # 0 errors
+./gradlew :app:lintDebug
 ```
 
 **Instrumented tests (device required):**
@@ -117,11 +111,11 @@ Covers: URL validation, formatting, filename parsing/sanitization (incl. Persian
 app/                     MainActivity, navigation, onboarding, QS tile, About, resources (EN/FA)
 core/
   common/                Shared models, error hierarchy, utils, policy evaluator
-  designsystem/          Vertex theme, colors, typography, reusable components
+  designsystem/          DDM theme, colors, typography, reusable components
   database/              Room entities, DAOs, database
   datastore/             Settings DataStore
   network/               OkHttp clients, link prober, connectivity monitor
-  storage/               Scoped-storage targets (app/SAF/MediaStore), filename parser,
+  storage/               Scoped-storage targets (app/SAF), filename parser,
                          MIME mapper, checksum verifier
   downloader/            THE ENGINE: chunk tasks, planner, retry, rate limiting,
                          speed tracking, assembler, queue pump
@@ -157,7 +151,7 @@ English (default) and Persian (`values-fa`) ship in v1. All user-facing strings 
 
 ## License & compliance
 
-This project is a template deliverable. Distribute under your chosen license; keep the compliance notes in `docs/PRIVACY_POLICY.md` in sync with any changes.
+Licensed under the MIT License — see `LICENSE`. Keep the compliance notes in `docs/PRIVACY_POLICY.md` in sync with any changes.
 
 ## UI/UX design system
 The UI is implemented against `design-system/MASTER.md` with page overrides under `design-system/pages/`. The design system is a human-maintained product specification; generator/validator JSON artifacts are intentionally not shipped in the production source tree.

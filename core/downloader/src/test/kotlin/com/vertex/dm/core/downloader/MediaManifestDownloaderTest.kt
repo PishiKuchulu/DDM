@@ -75,4 +75,23 @@ class MediaManifestDownloaderTest {
         assertTrue(result.file.exists())
         assertEquals("INITONETWO", result.file.readText())
     }
+
+    @Test fun `hls reports progress per segment batch before assembly`() = runTest {
+        serve(
+            "/playlist.m3u8" to "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\n/a.ts\n#EXTINF:1,\n/b.ts\n#EXT-X-ENDLIST\n",
+            "/a.ts" to "AAA",
+            "/b.ts" to "BBB",
+        )
+        val dir = Files.createTempDirectory("vertex-hls-progress").toFile()
+        val seen = mutableListOf<Pair<Long, Long>>()
+        MediaManifestDownloader().download(
+            client, server.url("/playlist.m3u8").toString(), dir, "video.ts",
+            MediaManifestDownloader.Kind.HLS, emptyMap(),
+            onProgress = { done, total -> seen.add(done to total) },
+        )
+        // Batch progress reports an unknown total (-1); assembly reports the real total.
+        assertTrue(seen.any { it.second == -1L })
+        assertEquals(6L, seen.last().first)
+        assertEquals(6L, seen.last().second)
+    }
 }

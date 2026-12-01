@@ -47,8 +47,7 @@ import okhttp3.Call
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -79,6 +78,7 @@ class DownloadEngine @Inject constructor(
     private val cookieStore: CookieStore,
     private val archiveExtractor: ArchiveExtractor,
     private val torrentEngine: TorrentEngine,
+    private val torrentSessionManager: com.vertex.dm.core.torrent.engine.TorrentSessionManager,
     networkMonitor: NetworkMonitor,
     private val storageManager: StorageManager,
     private val configSource: EngineConfigSource,
@@ -91,7 +91,7 @@ class DownloadEngine @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val pumpMutex = Mutex()
     private val rateLimiterFactory = RateLimiterFactory()
-    private val dateFormat = SimpleDateFormat("MM-dd HH:mm", Locale.US)
+    private val dateFormat = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.US)
 
     /** Per-download live state: cancellation job, live calls, chunk progress. */
     internal class Handle(
@@ -100,10 +100,14 @@ class DownloadEngine @Inject constructor(
         val calls: ConcurrentHashMap<Int, Call> = ConcurrentHashMap(),
         val chunkProgress: ConcurrentHashMap<Int, Long> = ConcurrentHashMap(),
         val speedTracker: SpeedTracker = SpeedTracker(),
+        /** Live media (HLS/DASH) calls, aborted by [abortCalls] on pause/cancel. */
+        val mediaCalls: MutableSet<Call> = ConcurrentHashMap.newKeySet(),
     ) {
         fun abortCalls() {
             calls.values.forEach { runCatching { it.cancel() } }
             calls.clear()
+            mediaCalls.forEach { runCatching { it.cancel() } }
+            mediaCalls.clear()
         }
     }
 
@@ -183,6 +187,7 @@ class DownloadEngine @Inject constructor(
         val handle = handles[id]
         if (entity != null && DownloadKind.fromName(entity.kind) == DownloadKind.TORRENT) {
             torrentEngine.cancel(id, deleteData = deleteTempFiles)
+            stopTorrentSessionIfIdle(excludingId = id)
         }
         downloadDao.updateStatus(id, DownloadStatus.CANCELED.name, null)
         handle?.abortCalls()
@@ -323,8 +328,12 @@ class DownloadEngine @Inject constructor(
             try {
                 runDownload(entity.id, handle)
             } finally {
-                // Always complete the handle job so the map entry is freed.
+                // Free the slot before pumping: pump() counts live handles,
+                // so pumping while this handle is still registered leaves no
+                // free slot and the next download waits for another trigger.
+                handles.remove(entity.id)
                 handleJob.complete()
+                pump()
             }
         }
     }
@@ -343,8 +352,17 @@ class DownloadEngine @Inject constructor(
             setStatus(id, DownloadStatus.PREPARING)
 
             if (DownloadKind.fromName(entity.kind) == DownloadKind.TORRENT) {
-                runTorrentDownload(entity)
+                try {
+                    runTorrentDownload(entity)
+                } finally {
+                    stopTorrentSessionIfIdle(excludingId = id)
+                }
                 return
+            }
+
+            // Private/loopback hosts are never valid remote targets.
+            if (!com.vertex.dm.core.common.util.HostValidator.validateUrl(entity.url)) {
+                throw VertexError.InvalidUrl(entity.url)
             }
 
             // --- Probe link metadata on first attempt ------------------------
@@ -356,7 +374,7 @@ class DownloadEngine @Inject constructor(
             gateConditions(entity)
 
             if (DownloadKind.fromName(entity.kind) != DownloadKind.DIRECT) {
-                runMediaDownload(entity)
+                runMediaDownload(entity, handle)
                 return
             }
 
@@ -427,15 +445,14 @@ class DownloadEngine @Inject constructor(
             flushProgress(handle)
             failDownload(id, ErrorMapper.fromThrowable(t))
             progressInternal.update { it - id }
-        } finally {
-            pump()
         }
     }
 
     /** Probes the URL and persists fresh server metadata; returns the updated row. */
     private suspend fun probeAndUpdate(id: Long, entity: DownloadEntity): DownloadEntity? {
         val config = configSource.config.first()
-        linkProber.probe(entity.url, entity.userAgent, config.connectTimeoutSeconds).fold(
+        val headers = withCookies(entity.url, parseHeaders(entity.headersJson))
+        linkProber.probe(entity.url, entity.userAgent, config.connectTimeoutSeconds, headers).fold(
             onSuccess = { info ->
                 downloadDao.updateServerInfo(
                     id = id,
@@ -496,7 +513,8 @@ class DownloadEngine @Inject constructor(
 
         // Re-probe (size/ETag may have changed); failure falls back to old info.
         val config = configSource.config.first()
-        linkProber.probe(entity.url, entity.userAgent, config.connectTimeoutSeconds).onSuccess { info ->
+        val headers = withCookies(entity.url, parseHeaders(entity.headersJson))
+        linkProber.probe(entity.url, entity.userAgent, config.connectTimeoutSeconds, headers).onSuccess { info ->
             downloadDao.updateServerInfo(
                 id = id,
                 totalBytes = info.totalBytes,
@@ -517,6 +535,20 @@ class DownloadEngine @Inject constructor(
         if (headers.keys.any { it.equals("Cookie", true) }) return headers
         val cookie = cookieStore.cookieHeaderFor(url) ?: return headers
         return headers + ("Cookie" to cookie)
+    }
+
+    /**
+     * Stops the libtorrent session (and DHT) once no torrent is running.
+     * The DB check covers torrents that only just started and have no
+     * handle registered yet, which the session's handle list cannot see.
+     * Note: DownloadService.onDestroy is the remaining stop site — it lives
+     * outside this file and still needs the same call wired in.
+     */
+    private suspend fun stopTorrentSessionIfIdle(excludingId: Long? = null) {
+        val otherTorrentRunning = downloadDao.getRunning().any {
+            it.id != excludingId && DownloadKind.fromName(it.kind) == DownloadKind.TORRENT
+        }
+        if (!otherTorrentRunning) torrentSessionManager.stopIfIdle()
     }
 
     private suspend fun runTorrentDownload(entity: DownloadEntity) {
@@ -586,7 +618,7 @@ class DownloadEngine @Inject constructor(
     private suspend fun torrentSourceUri(entity: DownloadEntity): String? =
         torrentMetadataDao.getByDownloadId(entity.id)?.sourceUri
 
-    private suspend fun runMediaDownload(entity: DownloadEntity) {
+    private suspend fun runMediaDownload(entity: DownloadEntity, handle: Handle) {
         val kind = DownloadKind.fromName(entity.kind)
         val config = configSource.config.first()
         val headers = withCookies(entity.url, parseHeaders(entity.headersJson))
@@ -595,6 +627,8 @@ class DownloadEngine @Inject constructor(
         val baseName = if (rawName.substringAfterLast('.', "") == rawName) rawName + if (kind == DownloadKind.HLS) ".ts" else ".mp4" else rawName
         val tempRoot = storageManager.tempDirFor(entity.id).apply { mkdirs() }
         setStatus(entity.id, DownloadStatus.DOWNLOADING)
+        val perDownload = rateLimiterFactory.create(entity.speedLimitBytesPerSec)
+        val limiter = CompositeRateLimiter(listOf({ globalLimiter }, { perDownload }))
         val result = mediaDownloader.download(
             client = client.newBuilder()
                 .connectTimeout(config.connectTimeoutSeconds.toLong(), java.util.concurrent.TimeUnit.SECONDS)
@@ -606,9 +640,13 @@ class DownloadEngine @Inject constructor(
             kind = if (kind == DownloadKind.HLS) com.vertex.dm.core.downloader.media.MediaManifestDownloader.Kind.HLS else com.vertex.dm.core.downloader.media.MediaManifestDownloader.Kind.DASH,
             headers = headers,
             maxConcurrency = entity.connectionCount,
+            rateLimiter = limiter,
+            callRegistry = handle.mediaCalls,
         ) { done, total ->
+            handle.speedTracker.onBytes(done)
+            val speed = handle.speedTracker.speedBps()
             progressInternal.update { map ->
-                map + (entity.id to DownloadProgress(entity.id, DownloadStatus.DOWNLOADING, done, total, 0L, 0, entity.retryCount, errorMessage = null))
+                map + (entity.id to DownloadProgress(entity.id, DownloadStatus.DOWNLOADING, done, total, speed, 0, entity.retryCount, errorMessage = null))
             }
         }
         downloadDao.updateTotalBytes(entity.id, result.totalBytes)
@@ -635,25 +673,36 @@ class DownloadEngine @Inject constructor(
                 sourceUrl = entity.url,
             ),
         )
-        if (!entity.archiveExtracted && config.autoExtractArchives &&
-            DownloadCategory.fromNameOrNull(entity.category) == DownloadCategory.ARCHIVE &&
-            entity.finalFileName.lowercase(Locale.US).endsWith(".zip")
-        ) {
-            try {
-                archiveExtractor.extractZip(prepared.uri, entity.saveLocationUri, entity.finalFileName)
-                downloadDao.markArchiveExtracted(entity.id)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                // The download itself remains COMPLETED; extraction is an auxiliary operation.
-                downloadDao.updateStatus(entity.id, DownloadStatus.COMPLETED.name, "Archive extraction failed: ${error.message}")
-            }
-        }
         if (config.autoRemoveCompletedDownloads) downloadDao.markDeleted(entity.id)
         downloadDao.updateStatus(entity.id, DownloadStatus.COMPLETED.name, null)
+        maybeExtractArchive(entity, prepared.uri, config)
         result.file.delete()
         tempRoot.deleteRecursively()
         progressInternal.update { it - entity.id }
+    }
+
+    /**
+     * Best-effort ZIP extraction for a completed download with the setting
+     * on. The download stays COMPLETED when extraction fails; only the
+     * error note is recorded. Shared by the direct and media completion
+     * paths so a DIRECT .zip is extracted exactly like a media one.
+     */
+    private suspend fun maybeExtractArchive(
+        entity: DownloadEntity,
+        preparedUri: String,
+        config: EngineConfig,
+    ) {
+        if (entity.archiveExtracted || !config.autoExtractArchives) return
+        if (DownloadCategory.fromNameOrNull(entity.category) != DownloadCategory.ARCHIVE) return
+        if (!entity.finalFileName.lowercase(Locale.US).endsWith(".zip")) return
+        try {
+            archiveExtractor.extractZip(preparedUri, entity.saveLocationUri, entity.finalFileName)
+            downloadDao.markArchiveExtracted(entity.id)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            downloadDao.updateStatus(entity.id, DownloadStatus.COMPLETED.name, "Archive extraction failed: ${error.message}")
+        }
     }
 
     private fun scheduleAllowsNow(config: EngineConfig, conditions: EngineConditions): Boolean {
@@ -925,6 +974,7 @@ class DownloadEngine @Inject constructor(
                 sourceUrl = entity.url,
             ),
         )
+        maybeExtractArchive(entity, result.prepared.uri, config)
         chunkDao.deleteForDownload(entity.id)
         withContext(ioDispatcher) { assembler.cleanupChunks(finalChunks) }
         progressInternal.update { it - entity.id }
@@ -936,7 +986,7 @@ class DownloadEngine @Inject constructor(
             append(entity?.errorLog.orEmpty())
             if (isNotEmpty()) append('\n')
             append('[')
-            append(dateFormat.format(Date()))
+            append(dateFormat.format(java.time.LocalDateTime.now()))
             append("] ")
             append(error.message)
         }.takeLast(2_000)

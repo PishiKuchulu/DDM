@@ -74,6 +74,19 @@ class TorrentSessionManager {
         toStop?.stop()
     }
 
+    /**
+     * Stops DHT and the session when no torrent handles remain. Safe to
+     * call after any torrent completes or is cancelled; a session with live
+     * torrents is left alone. Callers must also check the download rows —
+     * a torrent that only just started has no handle registered yet.
+     */
+    suspend fun stopIfIdle() {
+        val idle = synchronized(lock) { session?.getTorrentHandles().isNullOrEmpty() }
+        if (!idle) return
+        synchronized(lock) { session?.stopDht() }
+        stop()
+    }
+
     private fun requireRunning(): SessionManager =
         session ?: error("BitTorrent session is not running")
 }

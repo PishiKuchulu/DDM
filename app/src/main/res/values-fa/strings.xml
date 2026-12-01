@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Vertex Download Manager</string>
+    <string name="app_name">Dragon Download Manager</string>
 
     <!-- Bottom tabs -->
     <string name="tab_home">خانه</string>
@@ -9,12 +9,12 @@
     <string name="tab_settings">تنظیمات</string>
 
     <!-- Onboarding -->
-    <string name="onboarding_welcome">به Vertex خوش آمدید</string>
+    <string name="onboarding_welcome">به Dragon Download Manager خوش آمدید</string>
     <string name="onboarding_welcome_sub">مدیریت دانلودی سریع و خصوصی، ساخته‌شده برای وب امروز.</string>
     <string name="onboarding_notif_title">اعلان‌ها</string>
     <string name="onboarding_notif_body">پیشرفت زنده را ببینید و مستقیم از اعلان توقف یا لغو کنید. این اجازه یک‌بار پرسیده می‌شود — هر زمان می‌توانید در تنظیمات سیستم تغییرش دهید.</string>
     <string name="onboarding_storage_title">حافظه</string>
-    <string name="onboarding_storage_body">فایل‌ها به‌طور پیش‌فرض در پوشه برنامه ذخیره می‌شوند. با انتخاب‌گر سیستم می‌توانید هر پوشه‌ای را برگزینید — Vertex هرگز دسترسی کامل به فایل‌ها را درخواست نمی‌کند.</string>
+    <string name="onboarding_storage_body">فایل‌ها به‌طور پیش‌فرض در پوشه برنامه ذخیره می‌شوند. با انتخاب‌گر سیستم می‌توانید هر پوشه‌ای را برگزینید — Dragon Download Manager هرگز دسترسی کامل به فایل‌ها را درخواست نمی‌کند.</string>
     <string name="onboarding_privacy_title">اول حریم خصوصی</string>
     <string name="onboarding_privacy_body">بدون تبلیغ، بدون ردیاب، بدون حساب کاربری. دانلودهای شما روی دستگاه شما می‌مانند.</string>
     <string name="onboarding_theme">پوسته را انتخاب کنید (بعداً هم قابل تغییر است)</string>
@@ -24,10 +24,10 @@
     <string name="onboarding_theme_oled">مشکی OLED</string>
     <string name="onboarding_start">شروع کنیم</string>
     <string name="onboarding_skip">رد کردن</string>
-    <string name="onboarding_privacy_note">با ادامه، شرایط استفاده را می‌پذیرید. Vertex به‌طور پیش‌فرض هیچ داده‌ای جمع نمی‌کند.</string>
+    <string name="onboarding_privacy_note">با ادامه، شرایط استفاده را می‌پذیرید. Dragon Download Manager به‌طور پیش‌فرض هیچ داده‌ای جمع نمی‌کند.</string>
 
     <!-- Quick settings tile -->
-    <string name="tile_label">دانلودهای Vertex</string>
+    <string name="tile_label">دانلودهای Dragon Download Manager</string>
 
     <!-- About -->
     <string name="about_title">درباره</string>
@@ -35,9 +35,9 @@
     <string name="about_version">نسخه %1$s</string>
     <string name="about_tagline">دانلودهای سریع، قابل ادامه و چندبخشی — با طراحی اول حریم خصوصی.</string>
     <string name="about_compliance">پایبندی به قوانین</string>
-    <string name="about_compliance_body">Vertex فقط لینک‌های مستقیم فایل را دانلود می‌کند. DRM، دیوار پرداختی یا احراز هویت را دور نمی‌زند و برای نقض حق نشر در نظر گرفته نشده است.</string>
+    <string name="about_compliance_body">Dragon Download Manager فقط لینک‌های مستقیم فایل را دانلود می‌کند. DRM، دیوار پرداختی یا احراز هویت را دور نمی‌زند و برای نقض حق نشر در نظر گرفته نشده است.</string>
     <string name="about_privacy">حریم خصوصی</string>
-    <string name="about_privacy_body">Vertex کاملاً روی دستگاه کار می‌کند. هیچ آمار یا گزارش خرابی ارسال نمی‌شود مگر آنکه در تنظیمات فعالش کنید.</string>
+    <string name="about_privacy_body">Dragon Download Manager کاملاً روی دستگاه کار می‌کند. هیچ آمار یا گزارش خرابی جمع و ارسال نمی‌شود.</string>
     <string name="about_licenses">مجوزهای متن‌باز</string>
     <string name="about_licenses_body">ساخته‌شده با Kotlin، Jetpack Compose (Material 3)، OkHttp، Room، DataStore، WorkManager، Hilt و Coroutines — همگی با مجوزهای آزاد.</string>
     <string name="about_contact">تماس و پشتیبانی</string>
@@ -50,17 +50,18 @@
     <string name="settings_scheduler">زمان‌بندی دانلود</string>
     <string name="settings_scheduler_sub">محدود کردن دانلود خودکار به بازه زمانی روزانه و در صورت نیاز فقط Wi-Fi</string>
 
-    <string name="app_lock_title">Vertex قفل است</string>
+    <string name="app_lock_title">Dragon Download Manager قفل است</string>
     <string name="app_lock_subtitle">برای مشاهده دانلودها و تاریخچه، قفل را باز کنید.</string>
     <string name="app_lock_pin">PIN</string>
     <string name="app_lock_incorrect_pin">PIN نادرست است</string>
+    <string name="app_lock_too_many_attempts">PIN نادرست زیاد وارد شده است. %1$d ثانیه دیگر تلاش کنید.</string>
     <string name="app_lock_unlock">باز کردن قفل</string>
     <string name="app_lock_biometric">استفاده از احراز هویت زیستی</string>
-    <string name="biometric_prompt_title">بازکردن قفل Vertex</string>
+    <string name="biometric_prompt_title">بازکردن قفل Dragon Download Manager</string>
     <string name="biometric_prompt_subtitle">برای مشاهده دانلودها احراز هویت کنید</string>
     <string name="biometric_prompt_negative">استفاده از PIN</string>
 
-    <string name="widget_title">دانلودهای Vertex</string>
+    <string name="widget_title">دانلودهای Dragon Download Manager</string>
     <string name="widget_speed">0 B/s</string>
     <string name="widget_queue">%1$d فعال • %2$d در صف</string>
     <string name="widget_no_active">دانلود فعالی وجود ندارد</string>

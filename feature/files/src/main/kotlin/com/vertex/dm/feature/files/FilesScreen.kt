@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import com.vertex.dm.core.common.util.TimeUtils
 import com.vertex.dm.core.data.repository.CompletedFile
 import com.vertex.dm.core.designsystem.components.CategoryFilterChips
@@ -75,14 +77,16 @@ fun FilesScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val deletedMsg = stringResource(R.string.files_deleted, 1)
+    val openErrorMsg = stringResource(CommonR.string.error_unknown)
+    val showError: () -> Unit = { scope.launch { snackbar.showSnackbar(openErrorMsg) } }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is FilesEvent.Deleted ->
-                    snackbar.showSnackbar(deletedMsg)
+                    snackbar.showSnackbar(context.getString(R.string.files_deleted, event.count))
 
                 is FilesEvent.ShareFile -> {
                     runCatching {
@@ -95,7 +99,7 @@ fun FilesScreen(
                         context.startActivity(
                             Intent.createChooser(share, event.file.fileName),
                         )
-                    }
+                    }.onFailure { showError() }
                 }
 
                 FilesEvent.ShareRequested -> Unit
@@ -209,7 +213,7 @@ fun FilesScreen(
                                     viewModel.toggleSelection(file.downloadId)
                                 } else {
                                     viewModel.markOpened(file)
-                                    openFile(context, file)
+                                    openFile(context, file, onError = showError)
                                 }
                             },
                             onLongClick = { viewModel.toggleSelection(file.downloadId) },
@@ -237,7 +241,7 @@ fun FilesScreen(
                                     viewModel.toggleSelection(file.downloadId)
                                 } else {
                                     viewModel.markOpened(file)
-                                    openFile(context, file)
+                                    openFile(context, file, onError = showError)
                                 }
                             },
                             onLongClick = { viewModel.toggleSelection(file.downloadId) },
@@ -249,16 +253,26 @@ fun FilesScreen(
     }
 }
 
-private fun openFile(context: android.content.Context, file: CompletedFile) {
+private fun openFile(context: android.content.Context, file: CompletedFile, onError: () -> Unit) {
+    val uri = shareableUri(context, file.filePath) ?: return onError()
+    // Torrent results are directories: open the folder itself instead of
+    // asking a viewer to open a directory as a file.
+    val isDir = runCatching {
+        val parsed = android.net.Uri.parse(file.filePath)
+        parsed.scheme == "file" && File(parsed.path!!).isDirectory
+    }.getOrDefault(false)
     runCatching {
-        val uri = shareableUri(context, file.filePath) ?: return@runCatching
         context.startActivity(
             Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, file.mimeType ?: "*/*")
+                if (isDir) {
+                    setDataAndType(uri, android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+                } else {
+                    setDataAndType(uri, file.mimeType ?: "*/*")
+                }
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             },
         )
-    }
+    }.onFailure { onError() }
 }
 
 private fun shareableUri(context: android.content.Context, storedPath: String): android.net.Uri? {

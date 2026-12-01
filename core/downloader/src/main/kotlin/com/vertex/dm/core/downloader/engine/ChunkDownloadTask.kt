@@ -65,6 +65,12 @@ class ChunkDownloadTask(
         onProgress: (cumulativeBytes: Long) -> Unit,
     ): Outcome {
         var downloaded = alreadyDownloaded
+        // Part files live in cacheDir and can be evicted or truncated, so the
+        // DB offset is not proof the bytes are on disk. A part shorter than
+        // the trusted offset means the prefix is gone: restart this chunk
+        // from zero instead of seeking past EOF and writing a zero hole.
+        // File.length() is 0 for a missing file, which resets correctly too.
+        if (tempFile.length() < downloaded) downloaded = 0
         if (endByte >= 0 && downloaded >= (endByte - startByte + 1)) {
             return Outcome.Completed(downloaded)
         }

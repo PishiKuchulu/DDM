@@ -32,7 +32,7 @@ or commands it.
        │
 ┌──────▼──────────────────────── core:* infra ──────────────────────┐
 │  database (Room) · torrent (jlibtorrent) · network (OkHttp+probe)  │
-│  storage (SAF/MediaStore) · datastore · common                     │
+│  storage (SAF) · datastore · common                                  │
 │  datastore (settings) · common (models/errors/utils)                │
 └────────────────────────────────────────────────────────────────────┘
 ```
@@ -61,7 +61,7 @@ or commands it.
      `StateFlow<Map<id, DownloadProgress>>` (with a 1 Hz Room flush and
      sparkline samples);
    - **assembles** — `FileAssembler` streams chunks into the resolved target
-     (app dir / SAF / MediaStore), verifies size + optional checksum, writes
+     (app dir / SAF), verifies size + optional checksum, writes
      history, cleans temp files.
 4. Pause aborts registered OkHttp calls *before* cancelling coroutines, so
    sockets die instantly; chunk progress is flushed in the cancellation path.
@@ -93,7 +93,8 @@ app launch offers resume.
 |---|---|---|
 | Default | app-specific external `downloads/<category>/` | none |
 | User folder | SAF `ACTION_OPEN_DOCUMENT_TREE` + persisted grant | none |
-| Public media | MediaStore collections (`IS_PENDING` until verified) | none (own files) |
+
+> Note: MediaStore destinations were removed in 1.12.0 — the code path was dead (never constructed). Downloads target the app dir or a user-picked SAF folder only.
 
 Chunk `.part` files always live in `cache/parts/<id>/` (private), so an
 interrupted merge can never corrupt the destination.

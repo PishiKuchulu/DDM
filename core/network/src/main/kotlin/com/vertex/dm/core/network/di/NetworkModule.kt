@@ -3,11 +3,17 @@ package com.vertex.dm.core.network.di
 import com.vertex.dm.core.network.proxy.DynamicProxyAuthenticator
 import com.vertex.dm.core.network.proxy.DynamicProxySelector
 import com.vertex.dm.core.network.proxy.ProxySettingsProvider
+import com.vertex.dm.core.network.proxy.SocksProxyAuthenticator
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import okhttp3.Call
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -19,6 +25,54 @@ annotation class DownloadClient
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class ProbeClient
+
+/**
+ * Strips credential and custom headers when OkHttp follows a redirect to a
+ * different host, or downgrades https to http. OkHttp itself only strips
+ * Authorization on cross-host redirects; Cookie and per-download custom
+ * headers would otherwise leak to the redirect target.
+ *
+ * This must be a *network* interceptor: application interceptors run once
+ * per call, before redirects are followed, so they never see a follow-up.
+ * The origin of the first request is keyed by the [Call] — one object per
+ * logical call, including all its follow-ups. Request tags cannot do this:
+ * the redirector rebuilds follow-ups from its own untagged copy.
+ */
+class RedirectHeaderStripInterceptor : Interceptor {
+    // Weak keys so finished calls drop out on their own.
+    private val origins: MutableMap<Call, Origin> =
+        Collections.synchronizedMap(WeakHashMap())
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val origin = origins.getOrPut(chain.call()) {
+            Origin(request.url.host, request.url.scheme)
+        }
+        val url = request.url
+        val crossHost = !url.host.equals(origin.host, ignoreCase = true)
+        val downgrade = origin.scheme.equals("https", ignoreCase = true) &&
+            url.scheme.equals("http", ignoreCase = true)
+        if (!crossHost && !downgrade) return chain.proceed(request)
+        val stripped = request.newBuilder()
+        for (name in request.headers.names()) {
+            if (name.lowercase() !in SAFE_ON_REDIRECT) stripped.removeHeader(name)
+        }
+        return chain.proceed(stripped.build())
+    }
+
+    private data class Origin(val host: String, val scheme: String)
+
+    companion object {
+        // Headers a redirected chunk/probe request still needs. Everything
+        // else (Cookie, Authorization, per-download custom headers) stays
+        // with the original host.
+        private val SAFE_ON_REDIRECT = setOf(
+            "user-agent", "range", "if-range", "referer",
+            "accept", "accept-encoding", "accept-language",
+            "content-type", "content-length",
+        )
+    }
+}
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -52,13 +106,16 @@ object NetworkModule {
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
 
-    private fun baseBuilder(proxySettings: ProxySettingsProvider): OkHttpClient.Builder =
-        OkHttpClient.Builder()
+    private fun baseBuilder(proxySettings: ProxySettingsProvider): OkHttpClient.Builder {
+        SocksProxyAuthenticator.install(proxySettings)
+        return OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
+            .addNetworkInterceptor(RedirectHeaderStripInterceptor())
             .proxySelector(DynamicProxySelector(proxySettings))
             .proxyAuthenticator(DynamicProxyAuthenticator(proxySettings))
+    }
 }

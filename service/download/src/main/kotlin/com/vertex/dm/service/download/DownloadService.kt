@@ -10,6 +10,7 @@ import com.vertex.dm.core.common.DownloadStatus
 import com.vertex.dm.core.database.dao.DownloadDao
 import com.vertex.dm.core.data.repository.SettingsRepository
 import com.vertex.dm.core.downloader.engine.DownloadEngine
+import com.vertex.dm.core.torrent.engine.TorrentSessionManager
 import com.vertex.dm.service.download.notifications.DownloadNotifications
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,7 @@ import javax.inject.Inject
 class DownloadService : Service() {
 
     @Inject lateinit var engine: DownloadEngine
+    @Inject lateinit var torrentSessionManager: TorrentSessionManager
     @Inject lateinit var notifications: DownloadNotifications
     @Inject lateinit var downloadDao: DownloadDao
     @Inject lateinit var settingsRepository: SettingsRepository
@@ -98,6 +100,12 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        // serviceScope is cancelled below, so stop the torrent session on a
+        // fresh scope: a lingering DHT session would keep peer traffic alive
+        // after the service is gone.
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { torrentSessionManager.stopIfIdle() }
+        }
         serviceScope.cancel()
         super.onDestroy()
     }

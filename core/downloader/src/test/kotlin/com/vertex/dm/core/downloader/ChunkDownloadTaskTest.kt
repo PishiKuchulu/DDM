@@ -144,7 +144,9 @@ class ChunkDownloadTaskTest {
     @Test
     fun `200 answering a range request beyond zero triggers restart`() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(chunkBody))
-        val outcome = task(alreadyDownloaded = 25).execute(
+        val file = tmp.newFile()
+        file.writeBytes(bytes(chunkBody.substring(0, 25)))
+        val outcome = task(alreadyDownloaded = 25, tempFile = file).execute(
             isCanceled = { false },
             onProgress = {},
         )
@@ -192,7 +194,9 @@ class ChunkDownloadTaskTest {
     @Test
     fun `416 while resuming triggers restart from zero`() = runTest {
         server.enqueue(MockResponse().setResponseCode(416))
-        val outcome = task(alreadyDownloaded = 10).execute(
+        val file = tmp.newFile()
+        file.writeBytes(bytes(chunkBody.substring(0, 10)))
+        val outcome = task(alreadyDownloaded = 10, tempFile = file).execute(
             isCanceled = { false },
             onProgress = {},
         )
@@ -285,7 +289,9 @@ class ChunkDownloadTaskTest {
 
     @Test
     fun `fully downloaded chunk short-circuits without a request`() = runTest {
-        val outcome = task(alreadyDownloaded = 100).execute(
+        val file = tmp.newFile()
+        file.writeBytes(bytes(chunkBody))
+        val outcome = task(alreadyDownloaded = 100, tempFile = file).execute(
             isCanceled = { false },
             onProgress = {},
         )
@@ -294,6 +300,54 @@ class ChunkDownloadTaskTest {
     }
 
     // ------------------------------------------------------------ stale bytes
+
+    @Test
+    fun `truncated part file restarts the chunk from zero`() = runTest {
+        // DB claims 50 bytes, but only 10 survived on disk (cache eviction).
+        val file = tmp.newFile()
+        file.writeBytes(bytes(chunkBody.substring(0, 10)))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-99/100")
+                .setBody(chunkBody),
+        )
+        val outcome = task(alreadyDownloaded = 50, tempFile = file)
+            .execute(isCanceled = { false }, onProgress = {})
+        assertThat(outcome).isEqualTo(ChunkDownloadTask.Outcome.Completed(100))
+        assertThat(file.readBytes()).isEqualTo(bytes(chunkBody))
+        assertThat(server.takeRequest().getHeader("Range")).isEqualTo("bytes=0-99")
+    }
+
+    @Test
+    fun `missing part file restarts the chunk from zero`() = runTest {
+        val file = File(tmp.root, "gone.part")
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(chunkBody),
+        )
+        val outcome = task(alreadyDownloaded = 50, tempFile = file)
+            .execute(isCanceled = { false }, onProgress = {})
+        assertThat(outcome).isEqualTo(ChunkDownloadTask.Outcome.Completed(100))
+        assertThat(file.readBytes()).isEqualTo(bytes(chunkBody))
+        assertThat(server.takeRequest().getHeader("Range")).isEqualTo("bytes=0-99")
+    }
+
+    @Test
+    fun `db claims complete but part file is gone restarts the chunk`() = runTest {
+        val file = File(tmp.root, "gone2.part")
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(chunkBody),
+        )
+        val outcome = task(alreadyDownloaded = 100, tempFile = file)
+            .execute(isCanceled = { false }, onProgress = {})
+        assertThat(outcome).isEqualTo(ChunkDownloadTask.Outcome.Completed(100))
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(file.readBytes()).isEqualTo(bytes(chunkBody))
+    }
 
     @Test
     fun `stale bytes beyond the trusted offset are truncated`() = runTest {

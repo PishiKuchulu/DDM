@@ -82,6 +82,9 @@ class HomeViewModel @Inject constructor(
 
     private val freeBytes = MutableStateFlow(-1L)
 
+    private val searchQuery = MutableStateFlow("")
+    private val filter = MutableStateFlow(HomeFilter.ALL)
+
     private val downloadsFlow = observeDownloads()
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -119,9 +122,6 @@ class HomeViewModel @Inject constructor(
     }
 
     fun setFilter(value: HomeFilter) = viewModelScope.launch { filter.value = value }
-
-    private val searchQuery = MutableStateFlow("")
-    private val filter = MutableStateFlow(HomeFilter.ALL)
 
     init {
         // Keep free-space roughly fresh (cheap stat call).

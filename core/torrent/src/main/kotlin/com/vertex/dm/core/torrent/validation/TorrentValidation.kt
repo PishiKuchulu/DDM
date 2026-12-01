@@ -25,7 +25,9 @@ object TorrentValidation {
         require(raw.length in 1..MAX_MAGNET_LENGTH) { "Magnet URI is too large" }
         val uri = URI(raw.trim())
         require(uri.scheme.equals("magnet", ignoreCase = true)) { "Unsupported URI scheme" }
-        val query = parseQuery(uri.rawQuery.orEmpty())
+        // Magnet URIs are opaque: rawQuery is always null. The query lives
+        // in the scheme-specific part after the leading '?'.
+        val query = parseQuery(uri.rawSchemeSpecificPart?.removePrefix("?").orEmpty())
         val xtValues = query["xt"].orEmpty()
         val v1 = xtValues.asSequence()
             .mapNotNull(::parseBtih)
@@ -81,7 +83,8 @@ object TorrentValidation {
         }.groupBy({ it.first }, { it.second })
     }
 
-    private fun percentDecode(value: String): String = java.net.URLDecoder.decode(value, Charsets.UTF_8.name())
+    private fun percentDecode(value: String): String =
+        com.vertex.dm.core.common.util.UrlValidator.percentDecode(value)
 
     private object Base32 {
         private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"

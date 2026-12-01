@@ -29,7 +29,8 @@ class LinkProberTest {
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
             .build()
-        prober = LinkProber(client)
+        // Loopback fixtures: bypass the SSRF host check (covered separately).
+        prober = LinkProber(client) { true }
     }
 
     @After
@@ -166,5 +167,126 @@ class LinkProberTest {
         val recorded = server.takeRequest()
         assertThat(recorded.getHeader("User-Agent")).isEqualTo("Vertex/1.1")
         assertThat(recorded.getHeader("Range")).isEqualTo("bytes=0-0")
+    }
+
+    @Test
+    fun `cookies and custom headers reach the server`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-0/10")
+                .setBody("x"),
+        )
+        prober.probe(
+            url(),
+            headers = mapOf("Cookie" to "session=secret", "X-Custom" to "yes"),
+        ).getOrThrow()
+        val recorded = server.takeRequest()
+        assertThat(recorded.getHeader("Cookie")).isEqualTo("session=secret")
+        assertThat(recorded.getHeader("X-Custom")).isEqualTo("yes")
+    }
+
+    @Test
+    fun `401 without credentials fails as expired`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401))
+        val result = prober.probe(url())
+        assertThat(result.isFailure).isTrue()
+        assertThat(result.exceptionOrNull()).isInstanceOf(VertexError.LinkExpired::class.java)
+    }
+
+    @Test
+    fun `401 with credentials returns unknown metadata instead of failing`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(401))
+        val info = prober.probe(
+            url(),
+            headers = mapOf("Cookie" to "session=secret"),
+        ).getOrThrow()
+        assertThat(info.totalBytes).isEqualTo(-1)
+        assertThat(info.supportsRange).isFalse()
+    }
+
+    @Test
+    fun `cross-host redirect strips cookie and custom headers`() = runTest {
+        val target = MockWebServer()
+        target.start()
+        try {
+            target.enqueue(
+                MockResponse()
+                    .setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-0/10")
+                    .setBody("x"),
+            )
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(302)
+                    .setHeader("Location", "http://127.0.0.1:${target.port}/video.mp4"),
+            )
+            val client = OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .addNetworkInterceptor(
+                    com.vertex.dm.core.network.di.RedirectHeaderStripInterceptor(),
+                )
+                .build()
+            val redirectingProber = LinkProber(client) { true }
+            redirectingProber.probe(
+                url(),
+                "Vertex/1.1",
+                headers = mapOf("Cookie" to "session=secret", "X-Custom" to "yes"),
+            ).getOrThrow()
+            val first = server.takeRequest()
+            assertThat(first.getHeader("Cookie")).isEqualTo("session=secret")
+            val redirected = target.takeRequest()
+            assertThat(redirected.getHeader("Cookie")).isNull()
+            assertThat(redirected.getHeader("X-Custom")).isNull()
+            assertThat(redirected.getHeader("User-Agent")).isEqualTo("Vertex/1.1")
+            assertThat(redirected.getHeader("Range")).isEqualTo("bytes=0-0")
+        } finally {
+            target.shutdown()
+        }
+    }
+
+    @Test
+    fun `same-host redirect keeps cookie`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .setHeader("Location", "/video.mp4"),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-0/10")
+                .setBody("x"),
+        )
+        val client = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .addNetworkInterceptor(
+                com.vertex.dm.core.network.di.RedirectHeaderStripInterceptor(),
+            )
+            .build()
+        val redirectingProber = LinkProber(client) { true }
+        redirectingProber.probe(
+            url(),
+            headers = mapOf("Cookie" to "session=secret"),
+        ).getOrThrow()
+        server.takeRequest()
+        assertThat(server.takeRequest().getHeader("Cookie")).isEqualTo("session=secret")
+    }
+
+    @Test
+    fun `default host check rejects loopback urls`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("x"))
+        val strictProber = LinkProber(
+            OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .build(),
+        )
+        val result = strictProber.probe(url())
+        assertThat(result.isFailure).isTrue()
+        assertThat(result.exceptionOrNull()).isInstanceOf(VertexError.InvalidUrl::class.java)
+        assertThat(server.requestCount).isEqualTo(0)
     }
 }

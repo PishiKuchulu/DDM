@@ -6,7 +6,6 @@ import com.vertex.dm.core.network.di.ProbeClient
 import com.vertex.dm.core.network.model.LinkInfo
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.net.URLDecoder
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,19 +22,41 @@ class LinkProber @Inject constructor(
     @ProbeClient private val client: OkHttpClient,
 ) {
 
+    private var urlCheck: (String) -> Boolean =
+        com.vertex.dm.core.common.util.HostValidator::validateUrl
+
+    /** Test seam: a permissive check keeps loopback fixtures working. */
+    constructor(
+        client: OkHttpClient,
+        urlCheck: (String) -> Boolean,
+    ) : this(client) {
+        this.urlCheck = urlCheck
+    }
+
     /**
      * @param connectTimeoutSeconds optional override of the probe client's
      *   connect timeout (the engine passes the user's setting).
+     * @param headers cookies/custom headers for this download; without them
+     *   an authenticated URL fails here before the chunks ever run.
      */
     suspend fun probe(
         url: String,
         userAgent: String? = null,
         connectTimeoutSeconds: Int? = null,
+        headers: Map<String, String> = emptyMap(),
     ): Result<LinkInfo> = runCatching {
+        if (!urlCheck(url)) throw VertexError.InvalidUrl(url)
+        val credentialsSupplied = headers.keys.any {
+            it.equals("Cookie", ignoreCase = true) ||
+                it.equals("Authorization", ignoreCase = true)
+        }
         val request = Request.Builder()
             .url(url)
             .header("Range", "bytes=0-0")
-            .apply { if (userAgent != null) header("User-Agent", userAgent) }
+            .apply {
+                if (userAgent != null) header("User-Agent", userAgent)
+                headers.forEach { (k, v) -> header(k, v) }
+            }
             .get()
             .build()
 
@@ -52,6 +73,23 @@ class LinkProber @Inject constructor(
         callClient.newCall(request).execute().use { response ->
             val code = response.code
             when {
+                code in 401..403 && credentialsSupplied ->
+                    // Credentials were sent and still rejected: not proof the
+                    // link expired (wrong scope, stale cookie, ...). Return
+                    // unknown metadata and let the chunk phase decide.
+                    return@use LinkInfo(
+                        finalUrl = response.request.url.toString(),
+                        fileName = parseFileName(
+                            response.header("Content-Disposition"),
+                            response.request.url.encodedPath,
+                        ),
+                        mimeType = response.header("Content-Type")?.substringBefore(';')?.trim(),
+                        totalBytes = -1L,
+                        supportsRange = false,
+                        eTag = response.header("ETag"),
+                        lastModified = response.header("Last-Modified"),
+                        acceptRangesHeader = false,
+                    )
                 code in 400..499 && code !in listOf(416) ->
                     throw VertexError.LinkExpired(code)
                 code in 500..599 ->
@@ -115,8 +153,7 @@ class LinkProber @Inject constructor(
             return decodePercent(segment).ifBlank { null }
         }
 
-        private fun decodePercent(value: String): String = runCatching {
-            URLDecoder.decode(value, "UTF-8")
-        }.getOrDefault(value)
+        private fun decodePercent(value: String): String =
+            com.vertex.dm.core.common.util.UrlValidator.percentDecode(value)
     }
 }

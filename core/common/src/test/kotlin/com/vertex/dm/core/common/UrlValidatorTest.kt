@@ -73,6 +73,26 @@ class UrlValidatorTest {
         assertThat(UrlValidator.normalize(magnet)).isEqualTo(magnet)
     }
 
+    @Test fun `accepts magnet with base32 btih`() {
+        val magnet = "magnet:?xt=urn:btih:MFRGGZDFMZTWQ2LKNNWG23TPOJQXE4A7&dn=Example"
+        assertThat(UrlValidator.normalize(magnet)).isEqualTo(magnet)
+    }
+
+    @Test fun `accepts magnet with v2 btmh multihash`() {
+        val magnet = "magnet:?xt=urn:btmh:1220${"11".repeat(32)}&dn=Example"
+        assertThat(UrlValidator.normalize(magnet)).isEqualTo(magnet)
+    }
+
+    @Test fun `rejects magnet whose query is only in the fragment`() {
+        assertThat(UrlValidator.normalize("magnet:#xt=urn:btih:0123456789abcdef0123456789abcdef01234567")).isNull()
+    }
+
+    @Test fun `percentDecode leaves plus alone and decodes percent escapes`() {
+        assertThat(UrlValidator.percentDecode("a+b%20c%2Fd")).isEqualTo("a+b c/d")
+        assertThat(UrlValidator.percentDecode("100%")).isEqualTo("100%")
+        assertThat(UrlValidator.percentDecode("%D9%85%D9%88%D8%B2%DB%8C%DA%A9")).isEqualTo("موزیک")
+    }
+
     @Test fun `rejects malformed magnet URI without btih`() {
         assertThat(UrlValidator.normalize("magnet:?dn=Example")).isNull()
     }

@@ -97,7 +97,6 @@ class FileAssembler(
             }
         }
 
-        storageManager.finalizeMediaStore(prepared)
         return AssemblyResult(prepared, total, actualChecksum)
     }
 

@@ -52,19 +52,36 @@ object FileNameParser {
         // NFC normalization keeps combined Unicode forms consistent
         name = Normalizer.normalize(name, Normalizer.Form.NFC)
         if (name.isBlank()) name = fallbackName(mimeType, "download")
-        if (name.length > MAX_NAME_LENGTH) name = truncateKeepingExtension(name)
+        if (name.toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES) name = truncateKeepingExtension(name)
         if (name.uppercase() in RESERVED_WINDOWS) name = "_$name"
         name = ensureExtension(name, mimeType)
+        // An appended extension can push a byte-exact name over the limit.
+        if (name.toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES) name = truncateKeepingExtension(name)
         return name
     }
 
-    /** Truncates the base while keeping a valid trailing extension intact. */
+    /** Truncates the base to the UTF-8 byte budget, keeping the extension intact. */
     private fun truncateKeepingExtension(name: String): String {
         val dot = name.lastIndexOf('.')
         val ext = if (dot > 0 && name.length - dot - 1 in 1..10) name.substring(dot) else ""
         val base = if (ext.isEmpty()) name else name.substring(0, dot)
-        val kept = base.take((MAX_NAME_LENGTH - ext.length).coerceAtLeast(1)).trimEnd(' ', '.')
+        val budget = (MAX_NAME_BYTES - ext.toByteArray(Charsets.UTF_8).size).coerceAtLeast(1)
+        val kept = truncateToUtf8Bytes(base, budget).trimEnd(' ', '.')
         return kept + ext
+    }
+
+    /** Cuts [text] to at most [maxBytes] UTF-8 bytes, never splitting a character. */
+    private fun truncateToUtf8Bytes(text: String, maxBytes: Int): String {
+        var bytes = 0
+        var end = 0
+        while (end < text.length) {
+            val codePoint = text.codePointAt(end)
+            val charBytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8).size
+            if (bytes + charBytes > maxBytes) break
+            bytes += charBytes
+            end += Character.charCount(codePoint)
+        }
+        return text.substring(0, end)
     }
 
     /** Appends an extension inferred from the MIME type when none exists. */
@@ -93,5 +110,5 @@ object FileNameParser {
         mimeType?.let { MimeTypeMapper.extensionFromMime(it) }
             ?.let { "$base.$it" } ?: base
 
-    private const val MAX_NAME_LENGTH = 180
+    private const val MAX_NAME_BYTES = 255
 }

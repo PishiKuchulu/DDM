@@ -50,7 +50,18 @@ class CleanupWorker @AssistedInject constructor(
         if (!partsRoot.exists()) return
         partsRoot.listFiles()?.forEach { dir ->
             val id = dir.name.toLongOrNull() ?: return@forEach
-            if (id !in referenced) {
+            if (id in referenced) return@forEach
+            // Chunk-less temp dirs still belong to media downloads, which
+            // keep no chunk rows. Only delete when the row is gone or its
+            // download already reached a terminal state.
+            val entity = downloadDao.getById(id) ?: run {
+                dir.deleteRecursively()
+                return@forEach
+            }
+            val status = runCatching {
+                com.vertex.dm.core.common.DownloadStatus.valueOf(entity.status)
+            }.getOrNull()
+            if (status == null || status.isTerminal) {
                 dir.deleteRecursively()
             }
         }
