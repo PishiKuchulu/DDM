@@ -1,4 +1,18 @@
-# Dragon Download Manager — 1.12.5
+# Dragon Download Manager — 1.12.6
+
+## 1.12.6 — Launcher icon inside the 66dp safe circle
+
+The 1.12.1 icon fix did not actually fix the crop the user reported. Root cause, measured: the 1.12.1 script framed the art inside the 66dp **square** (bright bounding box 257px = 59% of the 432px canvas) and its preview simulated masks covering the full canvas. A square fit does not survive a circular mask — launchers cut adaptive icons with a circle of radius 132px (66dp of the 432px canvas), and the art's corners stick out of it. Measured on the shipped 1.12.5 foreground: bright art reached 166.4px from center (luminance > 30 over the #011637 background), with 991 bright pixels outside the safe circle — wing tips, tail and arrow tips cut on the launcher.
+
+Fix: the adaptive foreground (`ic_vertex_foreground.png`) and monochrome (`ic_vertex_monochrome.png`) layers are now scaled to 53% of the canvas (0.70 × 0.76 in `~/workspace/ddm-icon-fix.py`; legacy mipmap fractions 0.75 square / 0.72 round, the #011637 background, feathering and the source art are unchanged). Measured after the fix, same method: farthest bright pixel 125.3px at luminance > 30 (117.4px at luminance > 80), **zero** bright pixels outside the 132px safe circle for both layers — the whole dragon survives the strictest circular mask, with margin. Legacy mipmap PNGs are unchanged (the square icon shows the full canvas unmasked; the round icon's bright art already sat inside its circle) and were verified byte-identical after regeneration.
+
+Note: if the old icon persists after installing this update, remove it from the home screen and re-add it — launchers cache icons, so the new icon may not appear until the shortcut is recreated.
+
+### Verification
+- Icon measurement (PIL, composite over #011637): before — foreground farthest bright 166.4px / 991 pixels outside r132 (luminance > 30); after — farthest bright 125.3px / 0 pixels outside, for both foreground and monochrome.
+- Before/after masked preview (66dp circle, squircle, full circle): `~/workspace/your_files/ddm-icon-1.12.6-before-after.png`.
+- Full unit-test suite: **509 tests: 506 pass, 3 skipped, 0 failures** (unchanged from 1.12.5). `:app:assembleDebug` BUILD SUCCESSFUL. Signed release build: 4 per-ABI splits (arm64-v8a 17,394,018 B SHA-256 `da19f090…39ef7b`, armeabi-v7a 14,583,632 B SHA-256 `55ba0364…e19ec0`, x86 16,628,504 B SHA-256 `ec825c41…671211`, x86_64 17,104,281 B SHA-256 `fe6bc783…08d44d7`), all v2-signed, 1 signer, signer SHA-256 `594af4c7…c541` (ddm keystore), vc28 / 1.12.6 / "Dragon Download Manager".
+- Unverified: no device run — the fix is verified by measurement and preview only, not yet seen on a real launcher.
 
 ## 1.12.5 — Forensic audit fixes (prompt edition 0)
 
