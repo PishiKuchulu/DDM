@@ -7,6 +7,9 @@
     <string name="details_size">Size</string>
     <string name="details_downloaded">Downloaded</string>
     <string name="details_speed">Speed</string>
+    <string name="details_speed_limit_title">Speed limit</string>
+    <string name="details_speed_limit">Speed limit (KB/s, empty = unlimited)</string>
+    <string name="details_speed_limit_hint">Applies to this download only</string>
     <string name="details_eta">Time left</string>
     <string name="details_unknown">Unknown</string>
     <string name="details_chunks">Parts (%1$d parallel connections)</string>
@@ -37,4 +40,33 @@
     <string name="details_delete_msg">You can remove just the entry, or delete the file from storage as well.</string>
     <string name="details_delete_file">Delete file</string>
     <string name="details_delete_entry_only">Remove entry only</string>
+    <string name="details_torrent_files">Torrent files</string>
+    <string name="details_torrent_files_count">Showing %1$d of %2$d files</string>
+    <string name="details_priority_skip">Skip</string>
+    <string name="details_priority_low">Low</string>
+    <string name="details_priority_normal">Normal</string>
+    <string name="details_priority_high">High</string>
+    <string name="details_trackers">Trackers</string>
+    <string name="details_trackers_empty">No trackers listed for this torrent.</string>
+    <string name="details_tracker_add">Add tracker</string>
+    <string name="details_tracker_hint">udp://tracker.example.com:1337/announce</string>
+    <string name="details_tracker_add_button">Add</string>
+    <string name="details_tracker_remove">Remove tracker</string>
+    <string name="details_tracker_invalid">That tracker URL is not valid. Use http, https or udp with a host.</string>
+    <string name="details_seed_title">Seeding</string>
+    <string name="details_seed_sub">Upload the finished torrent to other peers. Seeding is off by default.</string>
+    <string name="details_seed_enable">Seed this torrent</string>
+    <string name="details_seed_upload_rate">Upload speed</string>
+    <string name="details_seed_ratio">Share ratio</string>
+    <string name="details_seed_duration">Seeding time</string>
+    <string name="details_seed_ratio_limit">Stop at ratio (empty = global default)</string>
+    <string name="details_seed_ratio_hint">0 = unlimited</string>
+    <string name="details_seed_time_limit">Stop after minutes (empty = global default)</string>
+    <string name="details_seed_time_hint">0 = unlimited</string>
+    <string name="details_checksum_unavailable">Could not read the file to verify it. It may have been moved or deleted.</string>
+    <string name="details_checksum_verifying">Verifying…</string>
+    <string name="details_open_failed">Could not open this file.</string>
+    <string name="details_torrent_files_pending">Waiting for torrent info — file selection appears once the torrent metadata arrives.</string>
+    <string name="details_speed_graph_desc">Download speed graph</string>
+    <string name="details_invalid_number">Enter a valid number</string>
 </resources>

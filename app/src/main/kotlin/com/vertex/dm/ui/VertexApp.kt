@@ -21,11 +21,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.vertex.dm.R
+import com.vertex.dm.core.common.update.AppUpdateController
 import com.vertex.dm.navigation.VertexNavHost
 import com.vertex.dm.navigation.Routes
 
@@ -35,9 +37,11 @@ fun VertexApp(
     startRoute: String?,
     startDownloadId: Long,
     startUrl: String?,
+    updateController: AppUpdateController,
     onConsumedStart: () -> Unit,
 ) {
     val navController = rememberNavController()
+    val updateState by updateController.state.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route.orEmpty()
     val isRoot = route == Routes.HOME || route == Routes.FILES || route == Routes.BROWSER || route == Routes.SETTINGS
@@ -88,6 +92,19 @@ fun VertexApp(
                 startDownloadId = startDownloadId,
                 startUrl = startUrl,
                 onConsumedStart = onConsumedStart,
+            )
+        }
+        // Shared with Settings → Update: the dialog appears for an
+        // available update (auto-check or manual) and for a manual-check
+        // failure; it never appears for Idle/Checking/UpToDate.
+        if (updateState is AppUpdateController.State.Available ||
+            updateState is AppUpdateController.State.Downloading ||
+            updateState is AppUpdateController.State.Downloaded ||
+            updateState is AppUpdateController.State.Failed
+        ) {
+            AppUpdateDialog(
+                controller = updateController,
+                onDismiss = { updateController.dismiss() },
             )
         }
     }

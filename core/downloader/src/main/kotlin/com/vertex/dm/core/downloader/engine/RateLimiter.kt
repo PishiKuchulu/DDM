@@ -2,7 +2,6 @@ package com.vertex.dm.core.downloader.engine
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
 
 /**
@@ -74,6 +73,38 @@ class RateLimiterFactory {
 }
 
 /**
+ * A limiter whose cap can change while a download is running. The inner
+ * bucket is rebuilt only when the value actually changes, so steady-state
+ * throttling keeps its accumulated token state; a change starts with a
+ * full bucket, exactly like a freshly created limiter.
+ */
+class AdjustableRateLimiter(
+    initialLimitBps: Long,
+    private val nowProvider: () -> Long = System::nanoTime,
+) : RateLimiter {
+
+    @Volatile
+    var limitBps: Long = initialLimitBps.coerceAtLeast(0)
+        private set
+
+    @Volatile
+    private var delegate: RateLimiter = limiterFor(limitBps)
+
+    fun setLimit(bps: Long) {
+        val clamped = bps.coerceAtLeast(0)
+        if (clamped == limitBps) return
+        limitBps = clamped
+        delegate = limiterFor(clamped)
+    }
+
+    override suspend fun acquire(bytes: Int) = delegate.acquire(bytes)
+
+    private fun limiterFor(limit: Long): RateLimiter =
+        if (limit <= 0) UnlimitedRateLimiter
+        else TokenBucketRateLimiter(limit, nowProvider = nowProvider)
+}
+
+/**
  * Combines several limiters (global + per-download). Providers are resolved on
  * every acquire so live setting changes affect running downloads immediately.
  */
@@ -83,10 +114,4 @@ class CompositeRateLimiter(
     override suspend fun acquire(bytes: Int) {
         providers.forEach { it().acquire(bytes) }
     }
-}
-
-/** Simple monotonically increasing id source for debug/notifications. */
-object IdGenerator {
-    private val counter = AtomicLong(1)
-    fun next(): Long = counter.getAndIncrement()
 }

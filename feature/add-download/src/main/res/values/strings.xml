@@ -54,6 +54,14 @@
     <string name="add_conflict_overwrite">Overwrite</string>
     <string name="add_conflict_keep_both">Keep both</string>
     <string name="add_import_torrent">Import .torrent</string>
+    <string name="add_imported_torrent_title">Torrent files</string>
+    <string name="add_imported_torrent_note">The torrent is queued paused. Uncheck files to skip them; priorities apply when it starts.</string>
+    <string name="add_imported_torrent_count">Showing %1$d of %2$d files</string>
+    <string name="add_imported_torrent_done">Done</string>
+    <string name="add_priority_skip">Skip</string>
+    <string name="add_priority_low">Low</string>
+    <string name="add_priority_normal">Normal</string>
+    <string name="add_priority_high">High</string>
     <string name="add_torrent_import_failed">Could not import torrent file</string>
 
     <string name="add_destination_title">Download destination</string>
@@ -65,4 +73,10 @@
     <string name="add_destination_ready">Ready. Downloads use the default destination from Settings.</string>
     <string name="add_destination_setup">Set a default destination in Settings to avoid choosing a folder for every download.</string>
     <string name="add_http_warning">This download uses HTTP (unencrypted). Prefer HTTPS when available.</string>
+    <string name="add_url_placeholder">https://example.com/file.zip</string>
+    <string name="add_bulk_placeholder">https://…
+https://…</string>
+    <string name="add_invalid_number">Enter a valid number, or 0 for unlimited</string>
+    <string name="add_switch_on">On</string>
+    <string name="add_switch_off">Off</string>
 </resources>

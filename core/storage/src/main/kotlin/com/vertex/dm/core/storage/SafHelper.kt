@@ -31,28 +31,12 @@ class SafHelper @Inject constructor(
         }
     }
 
-    fun isTreeAccessible(treeUriString: String): Boolean {
-        val uri = runCatching { Uri.parse(treeUriString) }.getOrNull() ?: return false
-        return context.contentResolver.persistedUriPermissions.any {
-            it.uri == uri && it.isWritePermission
-        }
-    }
-
-    fun displayNameOfTree(treeUriString: String): String? = runCatching {
-        DocumentFile.fromTreeUri(context, Uri.parse(treeUriString))?.name
-    }.getOrNull()
-
     /** Existing file names in the tree (used for duplicate handling). */
     fun existingNames(treeUriString: String): Set<String> = runCatching {
         val tree = DocumentFile.fromTreeUri(context, Uri.parse(treeUriString))
             ?: return emptySet()
         tree.listFiles().mapNotNull { it.name }.toSet()
     }.getOrDefault(emptySet())
-
-    fun deleteInTree(treeUriString: String, fileName: String): Boolean = runCatching {
-        val tree = DocumentFile.fromTreeUri(context, Uri.parse(treeUriString)) ?: return false
-        tree.findFile(fileName)?.delete() ?: false
-    }.getOrDefault(false)
 
     companion object {
         /** Existing file names inside an app-private directory. */

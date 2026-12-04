@@ -1,5 +1,6 @@
 package com.vertex.dm.core.datastore
 
+import com.vertex.dm.core.common.AtelierAccent
 import com.vertex.dm.core.common.ConflictPolicy
 import com.vertex.dm.core.common.NetworkPolicy
 import com.vertex.dm.core.common.ProxyMode
@@ -13,7 +14,8 @@ import com.vertex.dm.core.common.ProxyType
 data class UserPreferences(
     // General
     val themeMode: ThemeModePref = ThemeModePref.SYSTEM,
-    val useDynamicColor: Boolean = false,
+    val accent: AtelierAccent = AtelierAccent.ORANGE,
+    val useDynamicColor: Boolean = true,
     val onboardingCompleted: Boolean = false,
     /** null → app-private default directory; otherwise a persisted SAF tree uri. */
     val defaultSaveLocationUri: String? = null,
@@ -58,6 +60,23 @@ data class UserPreferences(
     val lowBatteryThresholdPercent: Int = 15,
     val downloadOnlyWhileCharging: Boolean = false,
     val minFreeStorageMb: Long = 500L,
+    /** Cache/temp location for chunk .part files and torrent work dirs. */
+    val cacheLocationMode: com.vertex.dm.core.common.cache.CacheLocationMode =
+        com.vertex.dm.core.common.cache.CacheLocationMode.INTERNAL,
+    /** Absolute path of the chosen volume's app-private cache dir; only read for CUSTOM. */
+    val cacheLocationCustomPath: String? = null,
+
+    // Torrent / seeding. Seeding is off by default: a download manager
+    // should not upload without the user opting in.
+    val seedEnabled: Boolean = false,
+    /** 0 = no ratio limit. */
+    val seedRatioLimit: Float = 0f,
+    /** 0 = no time limit, in minutes. */
+    val seedTimeLimitMinutes: Long = 0L,
+    /** DHT on by default; turning it off stops all DHT traffic. */
+    val torrentDhtEnabled: Boolean = true,
+    /** Session-wide torrent upload cap in bytes/sec; 0 = unlimited. */
+    val torrentUploadLimitBps: Long = 0L,
 
     // Privacy
     val clipboardSuggestionEnabled: Boolean = true,
@@ -68,6 +87,12 @@ data class UserPreferences(
     val appLockPinSalt: String? = null,
     val appLockPinVerifier: String? = null,
     val appLockBiometric: Boolean = false,
+    // PIN lockout state (AUD-569): persisted, not in-memory, so killing the
+    // app does not reset the attempt budget. Deadline is wall-clock epoch
+    // ms so it survives a reboot (elapsedRealtime does not).
+    val appLockFailedAttempts: Int = 0,
+    val appLockLockoutCount: Int = 0,
+    val appLockLockoutUntilMs: Long = 0L,
 
     // Advanced
     val userAgent: String = DEFAULT_USER_AGENT,
@@ -80,7 +105,7 @@ data class UserPreferences(
 enum class ThemeModePref { SYSTEM, LIGHT, DARK, OLED }
 
 val DEFAULT_USER_AGENT =
-    "VertexDownloadManager/1.11.6 (Android)"
+    "VertexDownloadManager (Android)"
 
 
 enum class AppLockMode { NONE, PIN }

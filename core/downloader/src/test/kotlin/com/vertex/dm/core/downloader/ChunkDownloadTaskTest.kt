@@ -230,6 +230,22 @@ class ChunkDownloadTaskTest {
     }
 
     @Test
+    fun `407 proxy auth surfaces as ProtocolException before the task mapping runs`() = runTest {
+        // AUD-598: a 407 never reaches the task's status mapping — OkHttp
+        // itself throws ProtocolException ("Received HTTP_PROXY_AUTH (407)
+        // code while not using proxy") when no proxy authenticator is
+        // configured, so execute() propagates it raw. At engine level
+        // ErrorMapper turns an IOException into NetworkLost (retryable);
+        // there is no dedicated proxy-auth error type.
+        server.enqueue(MockResponse().setResponseCode(407))
+        val thrown = runCatching {
+            task().execute(isCanceled = { false }, onProgress = {})
+        }.exceptionOrNull()
+        assertThat(thrown).isInstanceOf(java.net.ProtocolException::class.java)
+        assertThat(thrown!!.message).contains("407")
+    }
+
+    @Test
     fun `truncated body below expected size raises connection reset`() = runTest {
         server.enqueue(
             MockResponse()
@@ -365,5 +381,54 @@ class ChunkDownloadTaskTest {
             .execute(isCanceled = { false }, onProgress = {})
         assertThat(outcome).isEqualTo(ChunkDownloadTask.Outcome.Completed(100))
         assertThat(file.readBytes()).isEqualTo(bytes(chunkBody))
+    }
+
+    // AUD-574: a 206 without Content-Range cannot be trusted to resume.
+
+    @Test
+    fun `206 without content-range restarts from zero when resuming`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setBody(chunkBody.substring(50)),
+        )
+        val file = tmp.newFile()
+        file.writeBytes(bytes(chunkBody.substring(0, 50)))
+        val outcome = task(startByte = 50, endByte = 99, alreadyDownloaded = 0, tempFile = file)
+            .execute(isCanceled = { false }, onProgress = {})
+        // rangeStart is 50 (> 0) and the response carries no Content-Range.
+        assertThat(outcome).isEqualTo(ChunkDownloadTask.Outcome.RestartFromZero)
+    }
+
+    @Test
+    fun `206 without content-range on a fresh request streams normally`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setBody(chunkBody),
+        )
+        val file = tmp.newFile()
+        val outcome = task(tempFile = file)
+            .execute(isCanceled = { false }, onProgress = {})
+        assertThat(outcome).isEqualTo(ChunkDownloadTask.Outcome.Completed(100))
+        assertThat(file.readBytes()).isEqualTo(bytes(chunkBody))
+    }
+
+    // AUD-598: a write failure is an error, never a false Completed.
+
+    @Test
+    fun `unwritable part file fails instead of completing`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-99/100")
+                .setBody(chunkBody),
+        )
+        val dirAsFile = tmp.newFolder()
+        val thrown = runCatching {
+            task(tempFile = dirAsFile).execute(isCanceled = { false }, onProgress = {})
+        }.exceptionOrNull()
+        // The write failed loudly; no Completed outcome was produced.
+        assertThat(thrown).isNotNull()
     }
 }

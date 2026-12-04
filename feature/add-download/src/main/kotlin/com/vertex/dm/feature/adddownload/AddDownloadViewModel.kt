@@ -6,6 +6,7 @@ import com.vertex.dm.core.common.ConflictPolicy
 import com.vertex.dm.core.common.DownloadCategory
 import com.vertex.dm.core.common.util.UrlValidator
 import com.vertex.dm.core.data.domain.usecase.AddDownloadUseCase
+import com.vertex.dm.core.data.domain.usecase.DownloadControlUseCase
 import com.vertex.dm.core.data.domain.usecase.ImportLinksUseCase
 import com.vertex.dm.core.data.domain.usecase.AddTorrentFoundationUseCase
 import com.vertex.dm.core.data.repository.DownloadRepository
@@ -13,7 +14,10 @@ import com.vertex.dm.core.data.model.AddDownloadRequest
 import com.vertex.dm.core.data.repository.SettingsRepository
 import com.vertex.dm.core.network.LinkProber
 import com.vertex.dm.core.network.model.LinkInfo
+import com.vertex.dm.core.torrent.validation.TorrentValidation
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,6 +26,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** Metadata preview shown before confirming the download. */
@@ -58,11 +63,17 @@ data class AddDownloadUiState(
     val expectedChecksum: String = "",
     val adding: Boolean = false,
     val showAdvanced: Boolean = false,
+    /** Start the download immediately instead of adding it paused. */
+    val startImmediately: Boolean = true,
     /** Global file-exists policy snapshot; drives the ASK dialog. */
     val globalConflictPolicy: ConflictPolicy = ConflictPolicy.AUTO_RENAME,
     /** One-time per-download answer from the conflict dialog. */
     val conflictChoice: ConflictPolicy? = null,
     val clipboardSuggestionEnabled: Boolean = true,
+    /** Local .torrent just imported; its files can be picked before starting. */
+    val importedTorrentId: Long? = null,
+    val importedTorrentFiles: List<com.vertex.dm.core.torrent.model.TorrentFileDescriptor> = emptyList(),
+    val importedFileSelections: Map<Int, com.vertex.dm.core.torrent.model.TorrentFilePriority> = emptyMap(),
 ) {
     val isUrlValid: Boolean get() = UrlValidator.isValid(url)
     val canAddSingle: Boolean get() = isUrlValid && !adding
@@ -81,6 +92,7 @@ class AddDownloadViewModel @Inject constructor(
     private val importLinks: ImportLinksUseCase,
     private val addTorrent: AddTorrentFoundationUseCase,
     private val downloadRepository: DownloadRepository,
+    private val control: DownloadControlUseCase,
     private val linkProber: LinkProber,
     private val settings: SettingsRepository,
     private val safHelper: com.vertex.dm.core.storage.SafHelper,
@@ -92,6 +104,16 @@ class AddDownloadViewModel @Inject constructor(
     private val eventsInternal = MutableSharedFlow<AddDownloadEvent>()
     val events: SharedFlow<AddDownloadEvent> = eventsInternal.asSharedFlow()
 
+    /** Runs an add action, surfacing unexpected failures as an error event instead of killing the coroutine. */
+    private fun launchCatching(block: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            eventsInternal.emit(AddDownloadEvent.Error(R.string.add_failed))
+        }
+    }
+
     /** Persists the picked SAF tree permission and remembers the folder. */
     fun onFolderPicked(uri: android.net.Uri) {
         safHelper.persistTreePermission(uri)
@@ -100,13 +122,11 @@ class AddDownloadViewModel @Inject constructor(
 
     /** Imports a local .torrent file and queues it without starting it. */
     fun onTorrentImported(uri: android.net.Uri) {
-        viewModelScope.launch {
-            val data = runCatching {
-                safHelper.contentResolver()?.openInputStream(uri)?.use { it.readBytes() }
-            }.getOrNull()
+        launchCatching {
+            val data = readCappedBytes(uri)
             if (data == null) {
                 eventsInternal.emit(AddDownloadEvent.Error(R.string.add_torrent_import_failed))
-                return@launch
+                return@launchCatching
             }
 
             when (val result = addTorrent.importTorrent(
@@ -115,34 +135,109 @@ class AddDownloadViewModel @Inject constructor(
                 saveLocationTreeUri = stateInternal.value.saveLocationTreeUri,
             )) {
                 is AddTorrentFoundationUseCase.Result.LocalSuccess -> {
-                    // Import never starts network activity implicitly.
-                    eventsInternal.emit(AddDownloadEvent.DownloadAdded(1))
+                    // Import never starts network activity implicitly. Keep
+                    // the screen open so the user can pick files first.
+                    stateInternal.update {
+                        it.copy(
+                            importedTorrentId = result.downloadId,
+                            importedTorrentFiles = result.metadata.files,
+                            importedFileSelections = emptyMap(),
+                        )
+                    }
                 }
                 is AddTorrentFoundationUseCase.Result.Duplicate ->
                     eventsInternal.emit(AddDownloadEvent.Error(R.string.add_duplicate))
                 is AddTorrentFoundationUseCase.Result.Invalid ->
                     eventsInternal.emit(AddDownloadEvent.Error(R.string.add_torrent_import_failed))
                 is AddTorrentFoundationUseCase.Result.MagnetSuccess ->
-                    eventsInternal.emit(AddDownloadEvent.Error(R.string.add_torrent_import_failed))
+                    eventsInternal.emit(AddDownloadEvent.DownloadAdded(1))
             }
+        }
+    }
+
+    fun setImportedFileWanted(index: Int, wanted: Boolean) {
+        val id = stateInternal.value.importedTorrentId ?: return
+        val updated = stateInternal.value.importedFileSelections.toMutableMap()
+        if (wanted) {
+            if (updated[index] == com.vertex.dm.core.torrent.model.TorrentFilePriority.SKIP) {
+                updated[index] = com.vertex.dm.core.torrent.model.TorrentFilePriority.NORMAL
+            }
+        } else {
+            updated[index] = com.vertex.dm.core.torrent.model.TorrentFilePriority.SKIP
+        }
+        applyImportedSelections(id, updated)
+    }
+
+    fun setImportedFilePriority(
+        index: Int,
+        priority: com.vertex.dm.core.torrent.model.TorrentFilePriority,
+    ) {
+        val id = stateInternal.value.importedTorrentId ?: return
+        val updated = stateInternal.value.importedFileSelections.toMutableMap()
+        updated[index] = priority
+        applyImportedSelections(id, updated)
+    }
+
+    private fun applyImportedSelections(
+        id: Long,
+        updated: Map<Int, com.vertex.dm.core.torrent.model.TorrentFilePriority>,
+    ) {
+        stateInternal.update { it.copy(importedFileSelections = updated) }
+        launchCatching {
+            control.setTorrentFileSelection(
+                id,
+                updated.map { (index, priority) ->
+                    com.vertex.dm.core.torrent.model.TorrentFileSelection(index, priority)
+                },
+            )
         }
     }
 
     /** Reads an imported .txt file and feeds the bulk parser. */
     fun onTxtImported(uri: android.net.Uri) {
-        viewModelScope.launch {
-            val text = runCatching {
-                val contentResolver = safHelper.contentResolver()
-                contentResolver?.openInputStream(uri)?.use { stream ->
-                    stream.readBytes().toString(Charsets.UTF_8)
-                }
-            }.getOrNull()
+        launchCatching {
+            val text = readCappedBytes(uri)?.toString(Charsets.UTF_8)
             if (text != null) onPasteFromClipboard(text)
         }
     }
 
+    /**
+     * Reads a user-picked file off the Main thread, rejecting anything over
+     * 16 MiB. Size-first where the provider reports one, then a capped
+     * streaming read, so an oversized file is never fully materialised.
+     */
+    private suspend fun readCappedBytes(uri: android.net.Uri): ByteArray? =
+        withContext(Dispatchers.IO) {
+            val resolver = safHelper.contentResolver() ?: return@withContext null
+            val reportedSize = runCatching {
+                resolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+            }.getOrNull()
+            if (reportedSize != null &&
+                reportedSize > TorrentValidation.MAX_TORRENT_FILE_BYTES
+            ) return@withContext null
+            runCatching {
+                resolver.openInputStream(uri)?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > TorrentValidation.MAX_TORRENT_FILE_BYTES) {
+                            throw IllegalArgumentException(
+                                "Import exceeds the 16 MiB safety limit",
+                            )
+                        }
+                        out.write(buffer, 0, read)
+                    }
+                    out.toByteArray()
+                }
+            }.getOrNull()
+        }
+
     init {
-        viewModelScope.launch {
+        launchCatching {
             val prefs = settings.current()
             stateInternal.update {
                 it.copy(
@@ -189,7 +284,7 @@ class AddDownloadViewModel @Inject constructor(
             return
         }
         stateInternal.update { it.copy(probing = true, preview = null) }
-        viewModelScope.launch {
+        launchCatching {
             linkProber.probe(url, stateInternal.value.userAgent.ifBlank { null })
                 .onSuccess { info -> stateInternal.update { it.copy(probing = false, preview = info.toPreview()) } }
                 .onFailure {
@@ -251,6 +346,10 @@ class AddDownloadViewModel @Inject constructor(
         stateInternal.update { it.copy(showAdvanced = show) }
     }
 
+    fun onStartImmediatelyChange(enabled: Boolean) {
+        stateInternal.update { it.copy(startImmediately = enabled) }
+    }
+
     fun submit() {
         val state = stateInternal.value
         if (state.bulkMode) {
@@ -263,7 +362,11 @@ class AddDownloadViewModel @Inject constructor(
     private fun submitSingle(state: AddDownloadUiState) {
         val url = UrlValidator.normalize(state.url) ?: return
         stateInternal.update { it.copy(adding = true) }
-        viewModelScope.launch {
+        launchCatching {
+            if (url.startsWith("magnet:", ignoreCase = true)) {
+                submitMagnet(url, state)
+                return@launchCatching
+            }
             val request = buildRequest(
                 url = url,
                 fileName = state.customFileName.ifBlank {
@@ -288,11 +391,31 @@ class AddDownloadViewModel @Inject constructor(
                     // ASK policy: pause submission and let the user decide.
                     stateInternal.update { it.copy(adding = false) }
                     eventsInternal.emit(AddDownloadEvent.ConfirmConflict(result.fileName))
-                    return@launch
+                    return@launchCatching
                 }
             }
             stateInternal.update { it.copy(adding = false, conflictChoice = null) }
         }
+    }
+
+    /** Single-add magnet path, via the typed magnet entry point. */
+    private suspend fun submitMagnet(url: String, state: AddDownloadUiState) {
+        when (val result = addTorrent.importMagnet(
+            magnetUri = url,
+            saveLocationTreeUri = state.saveLocationTreeUri,
+        )) {
+            is AddTorrentFoundationUseCase.Result.MagnetSuccess -> {
+                if (state.startImmediately) control.resume(result.downloadId)
+                eventsInternal.emit(AddDownloadEvent.DownloadAdded(1))
+            }
+            is AddTorrentFoundationUseCase.Result.Duplicate ->
+                eventsInternal.emit(AddDownloadEvent.Error(R.string.add_duplicate))
+            is AddTorrentFoundationUseCase.Result.Invalid ->
+                eventsInternal.emit(AddDownloadEvent.Error(R.string.add_invalid_url))
+            is AddTorrentFoundationUseCase.Result.LocalSuccess ->
+                eventsInternal.emit(AddDownloadEvent.Error(R.string.add_failed))
+        }
+        stateInternal.update { it.copy(adding = false, conflictChoice = null) }
     }
 
     /** User answered the file-exists dialog → store the choice and re-submit. */
@@ -307,7 +430,7 @@ class AddDownloadViewModel @Inject constructor(
 
     private fun submitBulk(state: AddDownloadUiState) {
         stateInternal.update { it.copy(adding = true) }
-        viewModelScope.launch {
+        launchCatching {
             var added = 0
             state.bulkValid.forEach { url ->
                 // Bulk mode never raises per-file dialogs: conflicts resolve
@@ -340,7 +463,7 @@ class AddDownloadViewModel @Inject constructor(
         checksumAlgorithm = state.checksumAlgorithm.ifBlank { null },
         expectedChecksum = state.expectedChecksum.ifBlank { null },
         conflictPolicy = state.conflictChoice,
-        autoStart = false,
+        autoStart = state.startImmediately,
     )
 
     private fun parseHeaders(text: String): Map<String, String> =

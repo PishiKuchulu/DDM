@@ -7,4 +7,9 @@
     <string name="browser_file_detected">لینک مستقیم فایل شناسایی شد</string>
     <string name="browser_download">دانلود با Vertex</string>
     <string name="browser_note">Vertex فقط لینک‌های مستقیم فایل را دانلود می‌کند. محتوای محافظت‌شده، پولی یا DRM پشتیبانی نمی‌شود.</string>
+    <string name="browser_address_hint">نشانی وب را وارد کنید</string>
+    <string name="browser_page_error">بارگذاری صفحه ناموفق بود</string>
+    <string name="browser_ssl_error">اتصال امن نیست (خطای SSL). بارگذاری متوقف شد.</string>
+    <string name="browser_http_error">صفحه خطای HTTP %1$d را برگرداند</string>
+    <string name="browser_clear">پاک کردن</string>
 </resources>

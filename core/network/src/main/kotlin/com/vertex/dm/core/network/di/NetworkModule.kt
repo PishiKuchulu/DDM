@@ -38,7 +38,10 @@ annotation class ProbeClient
  * logical call, including all its follow-ups. Request tags cannot do this:
  * the redirector rebuilds follow-ups from its own untagged copy.
  */
-class RedirectHeaderStripInterceptor : Interceptor {
+class RedirectHeaderStripInterceptor(
+    /** Validates each redirect target host as public; null disables the check (tests). */
+    private val redirectHostCheck: ((String) -> Boolean)? = null,
+) : Interceptor {
     // Weak keys so finished calls drop out on their own.
     private val origins: MutableMap<Call, Origin> =
         Collections.synchronizedMap(WeakHashMap())
@@ -52,6 +55,17 @@ class RedirectHeaderStripInterceptor : Interceptor {
         val crossHost = !url.host.equals(origin.host, ignoreCase = true)
         val downgrade = origin.scheme.equals("https", ignoreCase = true) &&
             url.scheme.equals("http", ignoreCase = true)
+        if (crossHost || downgrade) {
+            // A redirect hop is a new trust decision: the origin URL was
+            // validated at input time, the target never was. Refuse a hop
+            // to a private/loopback host instead of issuing the request.
+            val check = redirectHostCheck
+            if (check != null && !check(request.url.toString())) {
+                throw java.io.IOException(
+                    "Redirect target host is not public: ${request.url.host}",
+                )
+            }
+        }
         if (!crossHost && !downgrade) return chain.proceed(request)
         val stripped = request.newBuilder()
         for (name in request.headers.names()) {
@@ -67,7 +81,7 @@ class RedirectHeaderStripInterceptor : Interceptor {
         // else (Cookie, Authorization, per-download custom headers) stays
         // with the original host.
         private val SAFE_ON_REDIRECT = setOf(
-            "user-agent", "range", "if-range", "referer",
+            "user-agent", "range", "if-range",
             "accept", "accept-encoding", "accept-language",
             "content-type", "content-length",
         )
@@ -114,7 +128,11 @@ object NetworkModule {
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
-            .addNetworkInterceptor(RedirectHeaderStripInterceptor())
+            .addNetworkInterceptor(
+                RedirectHeaderStripInterceptor(
+                    com.vertex.dm.core.common.util.HostValidator::validateUrl,
+                ),
+            )
             .proxySelector(DynamicProxySelector(proxySettings))
             .proxyAuthenticator(DynamicProxyAuthenticator(proxySettings))
     }

@@ -1,3 +1,117 @@
+# Dragon Download Manager — 1.12.5
+
+## 1.12.5 — Forensic audit fixes (prompt edition 0)
+
+Fix wave for the 2026-12-03 forensic audit of 1.12.4 (79 unique findings: 7 HIGH, 44 MEDIUM, 28 LOW, 0 CRITICAL; audit report in `AUDIT_REPORTS/` outside the repo). **75 fixed, 4 deliberately left unfixed** (large refactors, see below). Phase 7 (dependency/supply-chain) of the audit prompt was NOT performed per a standing exclusion and remains unaudited.
+
+### Fixed — HIGH (7/7)
+- **AUD-531** — Queue rows can now be paused/cancelled (pause + cancel buttons wired to the forwarded callbacks).
+- **AUD-532** — Details screen now has a Cancel button (`ViewModel.cancel()` wired into the action row).
+- **AUD-591/592/597/602/603** — test coverage for the previously untested core: `DownloadEngine` MockWebServer + Room E2E, ViewModel tests (Home/Details/Settings/Files/Add/Browser), restore-after-death tests, local torrent engine tests, Room-backed `DownloadRepositoryImpl` tests.
+
+### Fixed — MEDIUM (42/44)
+- Security: **AUD-561** redirect-target SSRF closed (per-hop `HostValidator` on redirect); **AUD-562** `Referer` stripped cross-host; **AUD-569** PIN lockout persisted in DataStore (survives process death); **AUD-520** torrent now honours the configured proxy (jlibtorrent `settings_pack`), DHT toggle + session upload cap added in Settings → Torrent.
+- Engine/logic: **AUD-501** storage gate rejects 0/unknown free space (`WAITING_FOR_STORAGE`); **AUD-507** `CancellationException` rethrown (no longer reported as probe failure); **AUD-508/509** ViewModel/Service/engine launches guarded (error state instead of silent coroutine death; engine `CoroutineExceptionHandler` + backoff); **AUD-511** `!!` NPEs removed (core + feature); **AUD-517** `useDynamicColor` default aligned to `true` everywhere; **AUD-521** `Thread.sleep` in torrent await replaced with `delay()`; **AUD-563** seed ratio computed against total torrent size (fires on pure seed re-add); **AUD-564** `.torrent`/`.txt`/cookie reads capped at 16 MiB on `Dispatchers.IO`; **AUD-566** updater APK download capped (listing size, 256 MiB floor); **AUD-567** manifest fetch capped at 2 MiB, HLS segment cap enforced incrementally; **AUD-571** mid-download battery/network gates re-checked on the 30 s ticker; **AUD-572** `ErrorMapper` distinguishes storage/SSL failures (non-retryable) from transient network errors; **AUD-573** one-sided checksum rejected at insert; **AUD-575** unique index on `downloads.url` + migration 6→7 (soft-deleted rows purged in-transaction on re-add, so re-adding a deleted URL works); **AUD-579** `CleanupWorker` sweeps orphan torrent dirs and reports failure instead of unconditional success.
+- UI/features: **AUD-524** Files INCOMPLETE chip removed (no data source) + `incompleteCount` shown + real row delete with confirmation; **AUD-525** `DownloadCard` Restart/Copy-Link wired at all Home call sites; **AUD-527** Settings invalid input shows inline errors, cookie import reports its count; **AUD-533** "Start download" toggle in Add flow (default on); **AUD-535** torrent completion extracts single-`.zip` archives; **AUD-536** numeric fields commit on Done/focus-loss (blank restores the committed value, never 0); **AUD-540** per-download folder picker (`OpenDocumentTree`); **AUD-543** browser errors shown (banner + retry, HTTP/SSL callbacks, download listener uses content-disposition/mimetype); **AUD-544** loading states (Details spinner, Files spinner, Home snackbar channel); **AUD-545** checksum Verify reports Match/Mismatch/FileUnavailable distinctly, with a verifying state; **AUD-546** Files bulk delete asks for confirmation; **AUD-548** `autoResume` honoured at startup/boot (service-side resume); **AUD-552/554** (cheap parts) 48dp touch targets, toggleable rows with state descriptions, Sparkline semantics, scrolling chip rows, `imePadding`, AppLock scrollable.
+- QA: **AUD-595** `docs/TESTING.md` regenerated (81 files); **AUD-596** Kover 0.8.3 wired with per-module coverage; **AUD-598** negative-path tests (cancel cleanup, disk-full, corrupt archive, mid-download network loss, SAF failure); **AUD-600** cookie pipeline tested against real AES-GCM; **AUD-601** integration tests with real collaborators; **AUD-605** release-verification procedure documented (`--no-build-cache`, check `EXECUTED`, XML timestamps); **AUD-608** updater verify-path tests; **AUD-609** Compose UI tests for Home/Details/Settings/Files/Browser/Add.
+
+### Fixed — LOW (26/28)
+- **AUD-512** dead code removed (feature + core/app); **AUD-513** duplicate `formatSpeed` removed; **AUD-518/604** v5→v6 (with real torrent rows) and v4→v5 migration tests; **AUD-526** (partial) restore/boot failures now logged (no user notice channel exists on those paths); **AUD-530** user agent no longer advertises a stale version; **AUD-534** `importMagnet` wired to single-add magnet submissions; **AUD-547/556** dead events removed, `OpenFailed` emitted + shown; **AUD-549** accent row disabled + hinted under dynamic color; **AUD-551** magnet file-selection pending card + tracker removal (engine + UI + ViewModel binding); **AUD-553** weekday/language/placeholder strings localised, LTR on URL/time/host/header fields; **AUD-555** Files search clear button, Resume-All gated on resumable items; **AUD-565** resume files gated through `TorrentResumeStore.load()`; **AUD-568** DASH `d==0` rejected with `IOException`; **AUD-574** 206 without `Content-Range` restarts from zero; **AUD-577** cache-location first read waits for the persisted value; **AUD-578** cross-volume cache migration copies with verify + cleanup fallback; **AUD-580** updater reuses the pre-fetched expected SHA-256; **AUD-581** overflowing version tags skipped instead of killing the update check; **AUD-582** SAF archive stream closed on magic-check failure; **AUD-583** media total cap checked per segment, temp dir cleaned in `finally`; **AUD-584** torrent add fails on path-validation failure; **AUD-585** reserved Windows stems checked (`CON.txt` → `_CON.txt`); **AUD-606** Robolectric android-all seed documented for fresh VMs; **AUD-610** theme-wiring test (accent reaches the composed theme).
+
+### Deliberately NOT fixed (4)
+- **AUD-506** oversized classes (`SettingsScreen`, `DownloadEngine`) — extraction is a large refactor, not a safe fix-wave change.
+- **AUD-514** feature→core layer bypass — routing everything through `core:data` is a large refactor.
+- **AUD-515/516** `app` God-shell / `core:data` `api()` re-exports — module-graph refactor, deferred.
+- Partial leftovers: **AUD-526** no one-time user notice on restore failure; **AUD-552** full TalkBack pass still owed; **AUD-554** `WindowSizeClass` adaptive two-pane layout still owed — all need a device/emulator to verify.
+
+### Verification
+- Full unit-test suite: **509 tests: 506 pass, 3 skipped, 0 failures** (baseline 350 in 1.12.4; +159 new: engine/repository/torrent/ViewModel/Compose/migration/negative-path; the 3 skipped are `@Ignored` VertexTheme wiring tests in core:designsystem). `:app:assembleDebug` BUILD SUCCESSFUL. Kover (test-wave run, not re-run in central verification): core:downloader 65.9%, `DownloadEngine` 47.9%, `DownloadRepositoryImpl` 46.7%. Signed release build: 4 per-ABI splits (arm64-v8a 17,469,706 B SHA-256 `f3927323…a0b96`, armeabi-v7a 14,659,320 B SHA-256 `a1b51ea4…30b3`, x86 16,704,192 B SHA-256 `46f5211a…a846`, x86_64 17,179,969 B SHA-256 `65477af6…5fc`), all v2-signed, 1 signer, signer SHA-256 `594af4c7…c541` (ddm keystore), vc27 / 1.12.5 / "Dragon Download Manager".
+- Unverified: no device/emulator run — no real torrent download/seeding, no live update flow (incl. live same-signer positive path), no visual theme check, no real cache migration/SD-card test, no TalkBack pass. Instrumented tests (7) not executed.
+
+## 1.12.4 — Atelier theme (Anvex port)
+
+### Feature
+- The whole app now uses Anvex's Atelier design language: warm Paper light scheme (background `#F4F1EA`, white surface, `#F26A1B` primary) and Ink dark scheme (background `#0F0E0D`, surface `#1A1816`, `#FF8A3D` primary), with Atelier radii (12/16/20/28/36) and the Atelier type scale on Vazirmatn. Theme mode (System/Light/Dark/OLED) and the opt-in dynamic-color override work exactly as before; OLED stays a pure-black derivative of the Ink scheme.
+- Accent selection (Settings → General, next to Theme): six dots — Orange (default), Blue, Green, Violet, Rose, Teal — persisted in DataStore (`atelier_accent`, default ORANGE) and applied live on pick. Only the accent family moves; the Paper/Ink tokens stay constant. On-primary follows Anvex's luminance rule (luminance > 0.42 → dark text, else white); the default Orange keeps Anvex's designed dark on-primary (`#2A1503` in dark) instead of the rule's white.
+- Vazirmatn is now bundled in the APK (`core/designsystem` `res/font`, Regular/Medium/Bold/ExtraBold, ~105 KB each, byte-identical to the files Anvex bundles). It renders Persian and Latin with consistent weight and metrics instead of falling back to whatever Persian font the device ships. SIL Open Font License 1.1 — see `core/designsystem/FONTS.md`.
+- Gradient/glass extras are exposed through `LocalVertexExtraColors` (`accentStart`/`accentEnd`/`canvasTop`/`canvasBottom`/`glass`/`glassBorder`, plus `accentBrush`). The accent gradient fills the design-system primary action button (`VertexPrimaryAction`); the primary-colored progress bars (update download bar, per-chunk bars) follow the accent through `colorScheme.primary` automatically.
+
+### What stayed the same
+- Layouts, navigation, icons, launcher icon (dragon) and splash are untouched — this is a theme port, not a UI rewrite.
+- Status colors (`StatusActive`/`Paused`/`Failed`/`Completed`) and category colors are unchanged: each was checked against the new Paper and Ink surfaces and stays readable as a status/progress accent and category tint on both. Download progress keeps its status colors by design — the progress ring and the home download bar are status-colored (`statusColorFor`), so forcing the accent gradient onto them would destroy status legibility; the gradient lives on primary actions instead.
+- Anvex's chat-bubble token pair (`userBubbleStart`/`userBubbleEnd`) was not ported: DDM has no chat surfaces.
+
+### Implementation
+- `core/common/.../AtelierAccent.kt`: the six-value enum (shared by datastore, designsystem and settings, mirroring Anvex's).
+- `core/designsystem/.../theme/`: `Color.kt` (Vertex teal tokens replaced by Atelier Paper/Ink tokens), `VertexTheme.kt` (Atelier schemes + shapes, `accent` parameter, accent override + extras; API otherwise unchanged), `Atelier.kt` (accent presets verbatim from Anvex + `onPrimaryForAccent`), `Type.kt` (`VazirmatnFont` declared BEFORE `VertexTypography` — Anvex's v4.14.9/v4.15.0 launch crash was this order; res/font keeps the family an eager plain val, so the order is safe by construction).
+- `core/datastore`: `atelier_accent` key + `accent` field on `UserPreferences` + `setAccent`; `core/data` `SettingsRepository` + `SettingsViewModel.setAccent`; `MainActivity` passes the persisted accent into `VertexTheme`. New strings in English and Persian (`feature/settings` `values` / `values-fa`).
+
+### Verification
+- Full unit-test suite: **350/350 pass, 0 failures** (baseline 340 in 1.12.3; +10 new: designsystem 8, datastore 2). `:app:assembleDebug` BUILD SUCCESSFUL. Signed release build: 4 per-ABI splits (arm64-v8a 17,417,710 B SHA-256 `d514f3cc…5d0320c`, armeabi-v7a 14,607,324 B, x86 16,652,196 B, x86_64 17,127,973 B), all v2-signed, 1 signer, signer SHA-256 `594af4c7…c541` (ddm keystore), vc26 / 1.12.4 / "Dragon Download Manager". Fonts verified inside the APKs (all 4 Vazirmatn TTFs; release names are shrunk, sizes match byte-for-byte).
+- Unverified: no device/emulator run — no visual check of Paper/Ink rendering, Vazirmatn glyphs, accent dots, or RTL layout under the new type scale has ever run in this sandbox.
+
+# Dragon Download Manager — 1.12.3
+
+## 1.12.3 — User-selectable cache location
+
+### Feature
+- Settings → Battery & storage now has a Cache location block: current folder (path + free space), a three-option selector, cache-size display and a Clear cache button (confirmation dialog + snackbar result).
+- Options: **Internal** (`cacheDir`, the default — existing installs are unchanged), **External** (app-private `externalCacheDir`, no permission needed), **Custom volume** (one of the app-private cache dirs the OS exposes per storage volume, e.g. an SD card, picked from a volume list with free space).
+- The choice governs chunk `.part` directories and torrent work directories (in-progress data + `resume.dat`). It does NOT govern final download destinations (SAF save location / app-private downloads dir — unchanged) nor updater APK staging, which stays on internal `cacheDir/shared` because the installer is served through a FileProvider rooted there (noted in `AppUpdateController`).
+
+### Why no SAF folder picker
+- The brief's suggested mechanism (a SAF tree picked with `OpenDocumentTree`) was refuted by the code: chunk parts are written with `RandomAccessFile` (`ChunkDownloadTask`) and libtorrent needs a real filesystem path, while a SAF tree is a `content://` URI with no `java.io.File` behind it — and scoped storage forbids direct `File` writes into shared-storage folders anyway. Custom therefore means a volume's app-private cache dir: a real path, writable with no permission, and the case users actually want (moving cache to an SD card). A SAF-backed cache would require rewriting chunk I/O to `ContentResolver` streams and is out of scope for this version.
+
+### Change semantics
+- The new location applies to NEW downloads/torrents. A running download keeps its temp dir: chunk part paths are persisted in Room at plan time, and `tempDirFor`/`torrentDirectory` return the previous location's directory when the entry still lives there.
+- On switching, idle cache (parts of finished/failed/cancelled downloads, work dirs of non-active torrents) is moved best-effort to the new location; a failed move leaves that entry in place and is reported in the snackbar (the switch itself is never blocked). Active entries are skipped.
+- If a Custom volume disappears (SD card removed), resolution falls back to Internal and the setting shows a warning; the stored choice is kept so re-inserting the volume restores it.
+- Clear cache deletes only idle cache — never a running, paused or seeding download's files (a completed torrent counts as active while its seed snapshot exists).
+- INTERNAL keeps the pre-1.12.3 torrent root (`downloads/torrents` under external files) instead of moving multi-GB torrent data into `cacheDir`, which the system may evict under storage pressure. EXTERNAL and CUSTOM put torrent work dirs under the chosen cache root.
+
+### Implementation
+- `core/common/.../cache/`: `CacheLocationMode` / `CacheLocationSetting` / `CacheLocationSource` (interface), `CacheLocationResolver` (pure mode→directory mapping, incl. custom-path validation against `externalCacheDirs` and the existing-dir-or-current rule), `CacheMaintenance` (pure `migrateIdle` / `clearIdle` / size over `File` trees).
+- `core/datastore`: `cache_location_mode` / `cache_location_custom_path` keys in `SettingsDataStore` + `UserPreferences` fields, `CacheLocationProvider` (in-memory cached setting fed by the preferences flow, so engine calls stay synchronous) bound to `CacheLocationSource` via `CacheLocationModule`.
+- `StorageManager.tempDirFor` and `TorrentEngine.torrentDirectory` resolve through the provider; `CleanupWorker` now sweeps orphan `.part` dirs under every candidate parts root (current + legacy internal). New strings in English and Persian (`feature/settings` `values` / `values-fa`).
+
+### Verification
+- Full unit-test suite: **340/340 pass, 0 failures** (baseline 319 in 1.12.2; +21 new: common 14, datastore 3, storage 2, service 2). `:app:assembleDebug` BUILD SUCCESSFUL. Signed release build: 4 per-ABI splits (arm64-v8a 17,178,426 B SHA-256 `6a53bafd…aa93447`, armeabi-v7a 14,368,040 B, x86 16,412,912 B, x86_64 16,888,689 B), all v2-signed, 1 signer, signer SHA-256 `594af4c7…c541` (ddm keystore), vc25 / 1.12.3 / "Dragon Download Manager".
+- Unverified: no device/emulator run — no real volume pick on a phone, no real cache move, no live clear-cache run, no real SD-card removal/fallback, and no live cache-location switch with a running download have ever run in this sandbox.
+
+# Dragon Download Manager — 1.12.2
+
+## 1.12.2 — Torrent completeness + download gaps + in-app updater
+
+### Torrent
+- Per-file selection/priorities: file list (name/size/progress) in Download details and at add time for imported `.torrent` files; toggle each file wanted/unwanted + LOW/NORMAL/HIGH priority. Wired to libtorrent via `TorrentHandle.prioritizeFiles` (the brief's suggested `setFilePriorities` does not exist in FrostWire jlibtorrent 2.0.12.9 — verified by javap on the real jar); selection persists in Room (DB v6) and survives restart.
+- Seeding after completion: handle stays in the session after finish; per-torrent seed toggle + global seed setting (OFF by default), ratio and/or time limits enforced client-side by polling (no such limits exist in jlibtorrent 2.0.12.9). Seeding state/speed shown in details. The finish path is unchanged (export to SAF tree + history row first); seeding re-adds from the workDir, which is kept while seeding and deleted on limit-reached / toggle-off / cancel / remove.
+- Fast-resume data: libtorrent resume data saved periodically (30 s), on pause and once at finish into one `resume.dat` per torrent; loaded on re-add. Corrupt/stale data falls back to a full re-check (library behaviour), never a crash.
+- Manual trackers: add tracker URLs in details (http/https/udp validated, UDP requires a port), persisted per torrent, applied live via `TorrentHandle.addTracker`. List only — the API exposes no per-tracker status.
+- `TorrentEngine.resume()` removed: grep proved it had no caller (resume is a fresh `run()` via the queue + fast-resume data).
+- Magnet add: the `MagnetSuccess` branch no longer surfaces an import-failed error; it reports the download as added.
+- DB migration v5→v6 (7 ALTER TABLEs; schema `6.json` committed).
+
+### Download
+- Gap analysis (grep-backed): simultaneous-download limit, queue reorder/priority UI, categories/filters, browser interception, auto-retry, history search/filter, notification actions and speed display were all already present. The one genuine gap — per-download speed limit editable after creation — is now implemented end-to-end: `AdjustableRateLimiter` + `DownloadEngine.setSpeedLimit` + DAO `updateSpeedLimit` + a Speed limit card in Download details (KB/s, empty = unlimited), live-applied for HTTP/media downloads.
+- Settings accordion verified intact (was 9 sections; now 11 with the new Torrent and Update sections below). General open by default, multi-open, typed text hoisted above accordion bodies (new seed fields follow the same rule).
+
+### In-app updater (per-ABI)
+- In-app updater ported from Anvex (`AppUpdateChecker` + `AppUpdateController` + update dialog): checks the versioned GitHub releases of PishiKuchulu/DDM (strict `vX.Y.Z` tag scan, drafts/prereleases skipped), silent auto-check on launch (a dialog appears only when an update exists), manual check in Settings → Update (new accordion section) with current version, status and progress.
+- Per-ABI asset convention (DDM ships splits, no universal APK): the updater picks `DDM-<version>-<abi>-release.apk` (e.g. `DDM-1.12.2-arm64-v8a-release.apk`) matching the device ABI in `Build.SUPPORTED_ABIS` order, and fails soft with a clear message when no split matches the device. Releases must therefore publish one `DDM-<version>-<abi>-release.apk` asset per ABI plus its `<apk>.sha256` sidecar.
+- Safety rules, as in Anvex: the `.sha256` sidecar is mandatory (missing → refuse); download and checksum URLs must be DDM release-download URLs (`https://github.com/PishiKuchulu/DDM/releases/download/…`); the final redirect host must be `github.com`, `objects.githubusercontent.com` or `release-assets.githubusercontent.com` (the third host is in the Anvex source and its pinned test — Anvex 4.11.x omitted it and refused every real download); the SHA-256 is computed in the same pass as the download; the downloaded APK's signer is compared with the installed app's signer before the installer is fired; stale update APKs older than 24h and `.part` leftovers are swept on start.
+- Version comparison is by the release tag's semantic version against the installed versionName — the GitHub Releases API exposes no versionCode, and all splits of one release share one versionCode, so a newer tag implies a newer versionCode for every split. The installed versionCode is shown in Settings next to the versionName.
+
+### Verification
+- Full unit-test suite: **319/319 pass, 0 failures** (baseline 255 in 1.12.0; +64 new: torrent 41, downloader 89 incl. limiter tests, common 62 incl. 25 updater tests, data 26, database 9, datastore 22, network 29, storage 37, app 3, add-download 1). `:app:assembleDebug` BUILD SUCCESSFUL. Signed release build: 4 per-ABI splits (arm64-v8a 17,151,794 B, armeabi-v7a 14,341,408 B, x86 16,386,280 B, x86_64 16,862,057 B), all v2-signed, 1 signer, signer SHA-256 `594af4c7…c541` (ddm keystore), vc24 / 1.12.2 / "Dragon Download Manager".
+- Unverified: no device/emulator run — no real torrent download/seeding/resume, no real update flow (live GitHub check, download, install) and no live `verifySameSigner` positive path have ever run in this sandbox.
+
+# Dragon Download Manager — 1.12.1
+
+## 1.12.1 — Icon safe zone + accordion Settings
+- Launcher icon: dragon art re-framed inside the safe zone with feathered edges, so launchers no longer crop it; adaptive-icon background changed from Vertex teal `#00696E` to the art's own border colour `#011637`; legacy mipmaps use a blurred bleed of the art itself as background. Splash art unchanged.
+- Settings is now an accordion: each of the 9 sections expands/collapses on tap (animated chevron), General open by default, several sections may be open at once, open/closed state survives rotation. Text typed into a field but not yet applied survives collapsing its section (state hoisted above the animated body).
+- Verified: `:app:assembleDebug` BUILD SUCCESSFUL; no settings unit tests exist (unchanged). No device/emulator run.
+
 # Dragon Download Manager — 1.12.0
 
 ## Rebrand

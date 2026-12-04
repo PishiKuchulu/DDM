@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.vertex.dm.core.common.update.AppUpdateController
 import com.vertex.dm.core.common.util.UrlValidator
 import com.vertex.dm.core.data.repository.SettingsRepository
 import com.vertex.dm.core.datastore.ThemeModePref
@@ -53,6 +54,7 @@ class MainActivity : AppCompatActivity() {
 
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var pinStore: PinCredentialStore
+    @Inject lateinit var updateController: AppUpdateController
 
     /** Pending nav target derived from the launching intent. */
     private var pendingRoute: String? = null
@@ -64,6 +66,8 @@ class MainActivity : AppCompatActivity() {
     private val locked = mutableStateOf(false)
     private var appLockEnabled = false
     private var lockInitialized = false
+    /** Latest preferences snapshot, so unlock logic can read lockout state. */
+    private var latestPrefs: UserPreferences? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { !uiReady.value }
@@ -71,6 +75,10 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         applyPersistedLanguage()
         handleIntent(intent)
+        // Silent launch update check: surfaces nothing unless a newer
+        // release exists (then the dialog appears once the app unlocks).
+        // Guarded inside the controller to run once per process.
+        updateController.checkSilent()
 
         setContent {
             val prefs by settings.preferences
@@ -79,6 +87,7 @@ class MainActivity : AppCompatActivity() {
             // First frame(s) render nothing while the splash covers the window;
             // the loaded snapshot decides the theme before any UI is drawn.
             val loaded = prefs ?: return@setContent
+            latestPrefs = loaded
             LaunchedEffect(loaded) { uiReady.value = true }
 
             appLockEnabled = loaded.appLockMode.name != "NONE"
@@ -96,11 +105,13 @@ class MainActivity : AppCompatActivity() {
                 mode = loaded.themeMode.toThemeMode(),
                 useDynamicColor = loaded.useDynamicColor,
                 reduceMotion = loaded.reduceMotion,
+                accent = loaded.accent,
             ) {
                 if (locked.value && appLockEnabled) {
                     AppLockScreen(
                         biometricAvailable = biometricAvailable(),
                         biometricEnabled = loaded.appLockBiometric,
+                        lockoutUntilMs = loaded.appLockLockoutUntilMs,
                         onPinSubmit = { pin -> unlockWithPin(pin, loaded.appLockPinSalt, loaded.appLockPinVerifier) },
                         onBiometric = ::promptBiometric,
                     )
@@ -108,6 +119,7 @@ class MainActivity : AppCompatActivity() {
                     startRoute = pendingRoute,
                     startDownloadId = pendingDownloadId,
                     startUrl = pendingUrl,
+                    updateController = updateController,
                     onConsumedStart = {
                         pendingRoute = null
                         pendingDownloadId = -1L
@@ -191,10 +203,35 @@ class MainActivity : AppCompatActivity() {
         ThemeModePref.OLED -> ThemeMode.OLED
     }
 
+    /**
+     * Verifies the PIN against the persisted lockout budget. The budget lives
+     * in DataStore (not in-memory composable state), so killing the app does
+     * not reset it. Five consecutive wrong PINs lock the form for 30 s,
+     * doubling each time, capped at 5 minutes.
+     */
     private fun unlockWithPin(pin: String, salt: String?, verifier: String?): Boolean {
         if (salt.isNullOrBlank() || verifier.isNullOrBlank()) return false
+        val prefs = latestPrefs
+        if (prefs != null && prefs.appLockLockoutUntilMs > System.currentTimeMillis()) {
+            return false
+        }
         val ok = pinStore.verify(pin, PinRecord(salt, verifier))
-        if (ok) locked.value = false
+        if (ok) {
+            locked.value = false
+            lifecycleScope.launch { runCatching { settings.clearAppLockLockout() } }
+        } else {
+            // Atomic increment in DataStore: rapid consecutive failures
+            // cannot lose increments to a stale read.
+            lifecycleScope.launch {
+                runCatching {
+                    settings.recordFailedPinAttempt(
+                        MAX_FAILED_ATTEMPTS,
+                        BASE_LOCKOUT_SECONDS,
+                        MAX_LOCKOUT_SECONDS,
+                    )
+                }
+            }
+        }
         return ok
     }
 
@@ -229,5 +266,9 @@ class MainActivity : AppCompatActivity() {
         const val SHORTCUT_ADD = "add"
         const val SHORTCUT_DOWNLOADS = "downloads"
         const val SHORTCUT_SETTINGS = "settings"
+
+        private const val MAX_FAILED_ATTEMPTS = 5
+        private const val BASE_LOCKOUT_SECONDS = 30L
+        private const val MAX_LOCKOUT_SECONDS = 300L
     }
 }

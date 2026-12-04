@@ -2,17 +2,25 @@ package com.vertex.dm.feature.adddownload
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -29,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -48,11 +57,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -142,6 +158,12 @@ fun AddDownloadScreen(
         if (uri != null) viewModel.onTorrentImported(uri)
     }
 
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) viewModel.onFolderPicked(uri)
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -163,6 +185,7 @@ fun AddDownloadScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -184,6 +207,16 @@ fun AddDownloadScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.add_import_torrent))
                 }
+            }
+
+            if (state.importedTorrentFiles.isNotEmpty()) {
+                ImportedTorrentFilesCard(
+                    files = state.importedTorrentFiles,
+                    selections = state.importedFileSelections,
+                    onWantedChange = viewModel::setImportedFileWanted,
+                    onPriorityChange = viewModel::setImportedFilePriority,
+                    onDone = onDone,
+                )
             }
 
             if (!state.bulkMode) {
@@ -222,11 +255,24 @@ fun AddDownloadScreen(
                 )
             }
 
-            DestinationSummary(treeUri = state.defaultSaveLocationUri)
+            DestinationSummary(
+                treeUri = state.saveLocationTreeUri,
+                defaultTreeUri = state.defaultSaveLocationUri,
+                onPickFolder = { folderPicker.launch(null) },
+                onResetToDefault = {
+                    viewModel.onSaveLocationChange(state.defaultSaveLocationUri)
+                },
+            )
 
             AdvancedSection(
                 state = state,
                 viewModel = viewModel,
+            )
+
+            ToggleRow(
+                label = stringResource(R.string.add_start_now),
+                checked = state.startImmediately,
+                onChange = viewModel::onStartImmediatelyChange,
             )
 
             Button(
@@ -311,11 +357,13 @@ private fun ModeToggle(bulkMode: Boolean, onBulkModeChange: (Boolean) -> Unit) {
             selected = !bulkMode,
             onClick = { onBulkModeChange(false) },
             label = { Text(stringResource(R.string.add_mode_single)) },
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         )
         FilterChip(
             selected = bulkMode,
             onClick = { onBulkModeChange(true) },
             label = { Text(stringResource(R.string.add_mode_bulk)) },
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         )
     }
 }
@@ -333,7 +381,8 @@ private fun SingleUrlSection(
             onValueChange = onUrlChange,
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.add_url_label)) },
-            placeholder = { Text("https://example.com/file.zip") },
+            placeholder = { Text(stringResource(R.string.add_url_placeholder)) },
+            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
             singleLine = true,
             trailingIcon = {
                 Row {
@@ -427,7 +476,8 @@ private fun BulkSection(
                 .fillMaxWidth()
                 .height(160.dp),
             label = { Text(stringResource(R.string.add_bulk_label)) },
-            placeholder = { Text("https://…\nhttps://…") },
+            placeholder = { Text(stringResource(R.string.add_bulk_placeholder)) },
+            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onPaste) {
@@ -459,10 +509,18 @@ private fun BulkSection(
 }
 
 @Composable
-private fun DestinationSummary(treeUri: String?) {
+private fun DestinationSummary(
+    treeUri: String?,
+    defaultTreeUri: String?,
+    onPickFolder: () -> Unit,
+    onResetToDefault: () -> Unit,
+) {
     val hasCustom = !treeUri.isNullOrBlank()
+    val isCustomPick = hasCustom && treeUri != defaultTreeUri
     androidx.compose.material3.Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPickFolder),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 1.dp,
@@ -495,6 +553,16 @@ private fun DestinationSummary(treeUri: String?) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onPickFolder) {
+                        Text(stringResource(R.string.add_choose_folder))
+                    }
+                    if (isCustomPick) {
+                        TextButton(onClick = onResetToDefault) {
+                            Text(stringResource(R.string.add_location_reset))
+                        }
+                    }
+                }
             }
         }
     }
@@ -547,13 +615,56 @@ private fun AdvancedSection(
                 onChange = { viewModel.onConnectionsChange(it.toInt()) },
             )
 
+            var speedText by remember(state.speedLimitKbps) {
+                mutableStateOf(
+                    if (state.speedLimitKbps == 0) "" else state.speedLimitKbps.toString(),
+                )
+            }
+            var speedError by remember { mutableStateOf(false) }
+            val focusManager = LocalFocusManager.current
+            val speedCommitted =
+                if (state.speedLimitKbps == 0) "" else state.speedLimitKbps.toString()
+            fun commitSpeed() {
+                if (speedText.isBlank()) {
+                    speedText = speedCommitted
+                    speedError = false
+                    return
+                }
+                val parsed = speedText.toIntOrNull()
+                if (parsed == null || parsed < 0) {
+                    speedError = true
+                    return
+                }
+                speedError = false
+                viewModel.onSpeedLimitChange(parsed)
+                focusManager.clearFocus()
+            }
             OutlinedTextField(
-                value = if (state.speedLimitKbps == 0) "" else state.speedLimitKbps.toString(),
-                onValueChange = { viewModel.onSpeedLimitChange(it.toIntOrNull() ?: 0) },
+                value = speedText,
+                onValueChange = {
+                    speedText = it
+                    speedError = false
+                },
                 label = { Text(stringResource(R.string.add_speed_limit)) },
-                supportingText = { Text(stringResource(R.string.add_speed_limit_hint)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
+                supportingText = {
+                    Text(
+                        stringResource(
+                            if (speedError) R.string.add_invalid_number
+                            else R.string.add_speed_limit_hint,
+                        ),
+                    )
+                },
+                isError = speedError,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { commitSpeed() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged {
+                        if (!it.isFocused && speedText != speedCommitted) commitSpeed()
+                    },
                 singleLine = true,
             )
             OutlinedTextField(
@@ -567,6 +678,7 @@ private fun AdvancedSection(
                 value = state.referrer,
                 onValueChange = viewModel::onReferrerChange,
                 label = { Text(stringResource(R.string.add_referrer)) },
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -575,6 +687,7 @@ private fun AdvancedSection(
                 onValueChange = viewModel::onHeadersChange,
                 label = { Text(stringResource(R.string.add_headers)) },
                 supportingText = { Text(stringResource(R.string.add_headers_hint)) },
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(100.dp),
@@ -598,6 +711,7 @@ private fun AdvancedSection(
                 value = state.expectedChecksum,
                 onValueChange = viewModel::onExpectedChecksumChange,
                 label = { Text(stringResource(R.string.add_checksum_expected)) },
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
@@ -626,15 +740,16 @@ private fun CategoryChips(
             text = stringResource(R.string.add_category),
             style = MaterialTheme.typography.titleSmall,
         )
-        Row(
+        LazyRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(vertical = 8.dp),
         ) {
-            DownloadCategory.entries.forEach { category ->
+            items(DownloadCategory.entries, key = { it.name }) { category ->
                 FilterChip(
                     selected = selected == category,
                     onClick = { onSelect(if (selected == category) null else category) },
                     label = { Text(categoryLabel(category)) },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 )
             }
         }
@@ -675,12 +790,22 @@ private fun LabeledSlider(
 
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val stateDescription = stringResource(
+        if (checked) R.string.add_switch_on else R.string.add_switch_off,
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onChange,
+            )
+            .semantics { this.stateDescription = stateDescription },
     ) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -707,3 +832,136 @@ private fun ConflictDialog(
         },
     )
 }
+
+@Composable
+private fun ImportedTorrentFilesCard(
+    files: List<com.vertex.dm.core.torrent.model.TorrentFileDescriptor>,
+    selections: Map<Int, com.vertex.dm.core.torrent.model.TorrentFilePriority>,
+    onWantedChange: (Int, Boolean) -> Unit,
+    onPriorityChange: (Int, com.vertex.dm.core.torrent.model.TorrentFilePriority) -> Unit,
+    onDone: () -> Unit,
+) {
+    val shown = files.take(MAX_IMPORTED_FILES_SHOWN)
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                stringResource(R.string.add_imported_torrent_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                stringResource(R.string.add_imported_torrent_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (files.size > shown.size) {
+                Text(
+                    stringResource(R.string.add_imported_torrent_count, shown.size, files.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            shown.forEach { file ->
+                val priority = selections[file.index]
+                    ?: com.vertex.dm.core.torrent.model.TorrentFilePriority.NORMAL
+                val wanted = priority != com.vertex.dm.core.torrent.model.TorrentFilePriority.SKIP
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = wanted,
+                        onCheckedChange = { onWantedChange(file.index, it) },
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = file.path.substringAfterLast('/'),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = TimeUtils.formatBytes(file.sizeBytes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ImportedPriorityMenu(
+                        priority = priority,
+                        enabled = wanted,
+                        onPriorityChange = { onPriorityChange(file.index, it) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.add_imported_torrent_done))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportedPriorityMenu(
+    priority: com.vertex.dm.core.torrent.model.TorrentFilePriority,
+    enabled: Boolean,
+    onPriorityChange: (com.vertex.dm.core.torrent.model.TorrentFilePriority) -> Unit,
+) {
+    var expanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        androidx.compose.material3.OutlinedButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    when (priority) {
+                        com.vertex.dm.core.torrent.model.TorrentFilePriority.SKIP ->
+                            R.string.add_priority_skip
+                        com.vertex.dm.core.torrent.model.TorrentFilePriority.LOW ->
+                            R.string.add_priority_low
+                        com.vertex.dm.core.torrent.model.TorrentFilePriority.NORMAL ->
+                            R.string.add_priority_normal
+                        com.vertex.dm.core.torrent.model.TorrentFilePriority.HIGH ->
+                            R.string.add_priority_high
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            com.vertex.dm.core.torrent.model.TorrentFilePriority.entries.forEach { option ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                when (option) {
+                                    com.vertex.dm.core.torrent.model.TorrentFilePriority.SKIP ->
+                                        R.string.add_priority_skip
+                                    com.vertex.dm.core.torrent.model.TorrentFilePriority.LOW ->
+                                        R.string.add_priority_low
+                                    com.vertex.dm.core.torrent.model.TorrentFilePriority.NORMAL ->
+                                        R.string.add_priority_normal
+                                    com.vertex.dm.core.torrent.model.TorrentFilePriority.HIGH ->
+                                        R.string.add_priority_high
+                                },
+                            ),
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onPriorityChange(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+private const val MAX_IMPORTED_FILES_SHOWN = 100

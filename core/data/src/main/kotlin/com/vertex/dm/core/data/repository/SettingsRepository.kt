@@ -1,5 +1,6 @@
 package com.vertex.dm.core.data.repository
 
+import com.vertex.dm.core.common.AtelierAccent
 import com.vertex.dm.core.common.NetworkPolicy
 import com.vertex.dm.core.common.ConflictPolicy
 import com.vertex.dm.core.common.ProxySettings
@@ -19,6 +20,7 @@ interface SettingsRepository {
     suspend fun current(): UserPreferences
 
     suspend fun setThemeMode(mode: ThemeModePref)
+    suspend fun setAccent(accent: AtelierAccent)
     suspend fun setDynamicColor(enabled: Boolean)
     suspend fun setOnboardingCompleted()
     suspend fun setDefaultSaveLocation(uri: String?)
@@ -45,6 +47,8 @@ interface SettingsRepository {
     suspend fun setLowBatteryThreshold(percent: Int)
     suspend fun setDownloadOnlyWhileCharging(enabled: Boolean)
     suspend fun setMinFreeStorageMb(mb: Long)
+    suspend fun setCacheLocationMode(mode: com.vertex.dm.core.common.cache.CacheLocationMode)
+    suspend fun setCacheLocationCustomPath(path: String?)
     suspend fun setClipboardSuggestion(enabled: Boolean)
     suspend fun setHistoryRetentionDays(days: Int)
     suspend fun setAnalyticsOptIn(enabled: Boolean)
@@ -53,11 +57,19 @@ interface SettingsRepository {
     suspend fun setAppLockPin(record: PinRecord)
     suspend fun clearAppLock()
     suspend fun setAppLockBiometric(enabled: Boolean)
+    suspend fun setAppLockLockoutState(failedAttempts: Int, lockoutCount: Int, lockoutUntilMs: Long)
+    suspend fun recordFailedPinAttempt(maxAttempts: Int, baseLockoutSeconds: Long, maxLockoutSeconds: Long): Long
+    suspend fun clearAppLockLockout()
     suspend fun setUserAgent(agent: String)
     suspend fun setConnectTimeout(seconds: Int)
     suspend fun setReadTimeout(seconds: Int)
     suspend fun setBufferSizeKb(kb: Int)
     suspend fun setReduceMotion(enabled: Boolean)
+    suspend fun setSeedEnabled(enabled: Boolean)
+    suspend fun setSeedRatioLimit(ratio: Float)
+    suspend fun setSeedTimeLimitMinutes(minutes: Long)
+    suspend fun setTorrentDhtEnabled(enabled: Boolean)
+    suspend fun setTorrentUploadLimitBps(bps: Long)
 }
 
 @Singleton
@@ -70,6 +82,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun current(): UserPreferences = dataStore.preferences.first()
 
     override suspend fun setThemeMode(mode: ThemeModePref) = dataStore.setThemeMode(mode)
+    override suspend fun setAccent(accent: AtelierAccent) = dataStore.setAccent(accent)
     override suspend fun setDynamicColor(enabled: Boolean) = dataStore.setDynamicColor(enabled)
     override suspend fun setOnboardingCompleted() = dataStore.setOnboardingCompleted()
     override suspend fun setDefaultSaveLocation(uri: String?) = dataStore.setDefaultSaveLocation(uri)
@@ -113,6 +126,12 @@ class SettingsRepositoryImpl @Inject constructor(
         dataStore.setDownloadOnlyWhileCharging(enabled)
 
     override suspend fun setMinFreeStorageMb(mb: Long) = dataStore.setMinFreeStorageMb(mb)
+
+    override suspend fun setCacheLocationMode(mode: com.vertex.dm.core.common.cache.CacheLocationMode) =
+        dataStore.setCacheLocationMode(mode)
+
+    override suspend fun setCacheLocationCustomPath(path: String?) =
+        dataStore.setCacheLocationCustomPath(path)
     override suspend fun setClipboardSuggestion(enabled: Boolean) =
         dataStore.setClipboardSuggestion(enabled)
 
@@ -123,9 +142,21 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAppLockPin(record: PinRecord) = dataStore.setAppLockPin(record)
     override suspend fun clearAppLock() = dataStore.clearAppLock()
     override suspend fun setAppLockBiometric(enabled: Boolean) = dataStore.setAppLockBiometric(enabled)
+    override suspend fun setAppLockLockoutState(failedAttempts: Int, lockoutCount: Int, lockoutUntilMs: Long) =
+        dataStore.setAppLockLockoutState(failedAttempts, lockoutCount, lockoutUntilMs)
+    override suspend fun recordFailedPinAttempt(maxAttempts: Int, baseLockoutSeconds: Long, maxLockoutSeconds: Long): Long =
+        dataStore.recordFailedPinAttempt(maxAttempts, baseLockoutSeconds, maxLockoutSeconds)
+    override suspend fun clearAppLockLockout() = dataStore.clearAppLockLockout()
     override suspend fun setUserAgent(agent: String) = dataStore.setUserAgent(agent)
     override suspend fun setConnectTimeout(seconds: Int) = dataStore.setConnectTimeout(seconds)
     override suspend fun setReadTimeout(seconds: Int) = dataStore.setReadTimeout(seconds)
     override suspend fun setBufferSizeKb(kb: Int) = dataStore.setBufferSizeKb(kb)
     override suspend fun setReduceMotion(enabled: Boolean) = dataStore.setReduceMotion(enabled)
+    override suspend fun setSeedEnabled(enabled: Boolean) = dataStore.setSeedEnabled(enabled)
+    override suspend fun setSeedRatioLimit(ratio: Float) = dataStore.setSeedRatioLimit(ratio)
+    override suspend fun setSeedTimeLimitMinutes(minutes: Long) = dataStore.setSeedTimeLimitMinutes(minutes)
+    override suspend fun setTorrentDhtEnabled(enabled: Boolean) =
+        dataStore.setTorrentDhtEnabled(enabled)
+    override suspend fun setTorrentUploadLimitBps(bps: Long) =
+        dataStore.setTorrentUploadLimitBps(bps)
 }

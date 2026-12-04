@@ -135,6 +135,12 @@ class AddDownloadUseCase @Inject constructor(
             val id = repository.add(enriched)
             if (request.autoStart) serviceController.ensureServiceRunning()
             Result.Success(id)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (e: android.database.sqlite.SQLiteConstraintException) {
+            // The unique URL index is the race backstop: a concurrent add of
+            // the same URL passed the check-then-insert above and lost here.
+            Result.DuplicateActive
         } catch (e: Exception) {
             Result.ProbeFailed(e.message ?: "Could not add download")
         }

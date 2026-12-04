@@ -69,4 +69,17 @@
     <string name="widget_locked">به‌دلیل قفل برنامه، جزئیات دانلود مخفی است</string>
     <string name="widget_pause_resume">توقف یا ادامه همه دانلودها</string>
     <string name="widget_description">نمایش سریع سرعت دانلود و کنترل صف</string>
+    <string name="update_available_title">به‌روزرسانی موجود است</string>
+    <string name="update_available_sub">نسخه جدید آماده است</string>
+    <string name="update_current">فعلی</string>
+    <string name="update_new">جدید</string>
+    <string name="update_downloading">در حال دانلود… %1$d%%</string>
+    <string name="update_downloaded">دانلود کامل شد — برای نصب ضربه بزنید</string>
+    <string name="update_download">دانلود به‌روزرسانی</string>
+    <string name="update_install">نصب</string>
+    <string name="update_later">بعداً</string>
+    <string name="update_cancel">لغو</string>
+    <string name="update_retry">تلاش دوباره</string>
+    <string name="update_close">بستن</string>
+    <string name="update_failed_title">به‌روزرسانی ناموفق بود</string>
 </resources>

@@ -13,6 +13,7 @@ import com.vertex.dm.core.downloader.engine.DownloadEngine
 import com.vertex.dm.core.torrent.engine.TorrentSessionManager
 import com.vertex.dm.service.download.notifications.DownloadNotifications
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +50,50 @@ class DownloadService : Service() {
     /** Display-name cache so the 2 Hz progress loop never hits Room. */
     private val nameCache = ConcurrentHashMap<Long, String>()
 
+    /**
+     * A throw in a serviceScope child would otherwise reach the default
+     * uncaught-exception handler and crash the process. Action launches
+     * surface the failure as a per-download failure notification (the
+     * durable error state lives on the download row's status/lastError).
+     */
+    private fun actionLaunch(downloadId: Long, block: suspend () -> Unit) {
+        serviceScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                android.util.Log.w(TAG, "Download action failed for $downloadId: ${t.message}")
+                val name = nameCache[downloadId]
+                    ?: runCatching { downloadDao.getById(downloadId)?.displayName }.getOrNull()
+                    ?: downloadId.toString()
+                runCatching {
+                    notifications.postImportant(
+                        notifications.failedIdFor(downloadId),
+                        notifications.failedNotification(downloadId, name, t.message),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Long-lived observers restart after a failure instead of dying silently. */
+    private fun observingLaunch(block: suspend CoroutineScope.() -> Unit) {
+        serviceScope.launch {
+            while (isActive) {
+                try {
+                    block()
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    android.util.Log.w(TAG, "Service observer failed, retrying: ${t.message}")
+                    delay(5_000)
+                }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         notifications.ensureChannels()
@@ -67,27 +112,33 @@ class DownloadService : Service() {
             }
 
             DownloadServiceCommands.ACTION_PAUSE ->
-                if (downloadId > 0) serviceScope.launch { engine.pause(downloadId) }
+                if (downloadId > 0) actionLaunch(downloadId) { engine.pause(downloadId) }
 
             DownloadServiceCommands.ACTION_RESUME ->
-                if (downloadId > 0) serviceScope.launch { engine.resume(downloadId) }
+                if (downloadId > 0) actionLaunch(downloadId) { engine.resume(downloadId) }
 
             DownloadServiceCommands.ACTION_CANCEL ->
                 if (downloadId > 0) {
-                    serviceScope.launch {
+                    actionLaunch(downloadId) {
                         engine.cancel(downloadId)
                         notifications.dismissForDownload(downloadId)
                     }
                 }
 
             DownloadServiceCommands.ACTION_RETRY ->
-                if (downloadId > 0) serviceScope.launch { engine.retry(downloadId) }
+                if (downloadId > 0) actionLaunch(downloadId) { engine.retry(downloadId) }
 
             DownloadServiceCommands.ACTION_PAUSE_ALL ->
-                serviceScope.launch { engine.pauseAll() }
+                serviceScope.launch {
+                    try { engine.pauseAll() } catch (e: CancellationException) { throw e }
+                    catch (t: Throwable) { android.util.Log.w(TAG, "Pause-all failed: ${t.message}") }
+                }
 
             DownloadServiceCommands.ACTION_RESUME_ALL ->
-                serviceScope.launch { engine.resumeAll() }
+                serviceScope.launch {
+                    try { engine.resumeAll() } catch (e: CancellationException) { throw e }
+                    catch (t: Throwable) { android.util.Log.w(TAG, "Resume-all failed: ${t.message}") }
+                }
 
             DownloadServiceCommands.ACTION_STOP -> {
                 stopSelf()
@@ -102,8 +153,10 @@ class DownloadService : Service() {
     override fun onDestroy() {
         // serviceScope is cancelled below, so stop the torrent session on a
         // fresh scope: a lingering DHT session would keep peer traffic alive
-        // after the service is gone.
+        // after the service is gone. Seeding stops too, but working
+        // directories are kept so seeding can resume after a restart.
         CoroutineScope(Dispatchers.IO).launch {
+            runCatching { engine.stopAllSeeding(deleteWorkDir = false) }
             runCatching { torrentSessionManager.stopIfIdle() }
         }
         serviceScope.cancel()
@@ -140,7 +193,7 @@ class DownloadService : Service() {
     }
 
     private fun observeProgress() {
-        serviceScope.launch {
+        observingLaunch {
             var lastRefresh = 0L
             engine.progress.collect { snapshot ->
                 if (snapshot.isNotEmpty()) lastActiveAt = System.currentTimeMillis()
@@ -189,7 +242,7 @@ class DownloadService : Service() {
      * the DB is the reliable signal.
      */
     private fun observeOutcomes() {
-        serviceScope.launch {
+        observingLaunch {
             val seen = HashMap<Long, String>()
             var seeded = false
             downloadDao.observeAll().collect { entities ->
@@ -242,7 +295,7 @@ class DownloadService : Service() {
     }
 
     private fun watchIdle() {
-        serviceScope.launch {
+        observingLaunch {
             while (isActive) {
                 delay(5_000)
                 val snapshot = engine.progress.value
@@ -261,6 +314,7 @@ class DownloadService : Service() {
     }
 
     companion object {
+        private const val TAG = "DownloadService"
         private const val IDLE_GRACE_MS = 15_000L
 
         fun startIntent(context: android.content.Context): Intent =

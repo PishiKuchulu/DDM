@@ -2,6 +2,7 @@ package com.vertex.dm.core.database.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.vertex.dm.core.common.DownloadKind
 
@@ -9,7 +10,18 @@ import com.vertex.dm.core.common.DownloadKind
  * Single logical download. Persisted source of truth for the whole app — the
  * engine, UI and notifications all read from this.
  */
-@Entity(tableName = "downloads")
+@Entity(
+    tableName = "downloads",
+    indices = [
+        // Unique over live rows only: the migration creates this as a
+        // partial index (WHERE is_deleted = 0) so a soft-deleted row never
+        // blocks re-adding the same URL. Room's schema check compares name,
+        // columns and uniqueness only, so it validates against the partial
+        // index. Two concurrent adds of one URL now fail at the DB instead
+        // of racing past the check-then-insert in the use case.
+        Index(value = ["url"], unique = true),
+    ],
+)
 data class DownloadEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

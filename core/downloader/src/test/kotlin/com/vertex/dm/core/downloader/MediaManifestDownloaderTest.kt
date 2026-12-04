@@ -1,5 +1,6 @@
 package com.vertex.dm.core.downloader
 
+import com.google.common.truth.Truth.assertThat
 import com.vertex.dm.core.downloader.media.MediaManifestDownloader
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -93,5 +94,91 @@ class MediaManifestDownloaderTest {
         assertTrue(seen.any { it.second == -1L })
         assertEquals(6L, seen.last().first)
         assertEquals(6L, seen.last().second)
+    }
+
+    // AUD-567/568/583: manifest and playlist size caps.
+
+    @Test fun `fetchText caps manifest at 2MiB`() = runTest {
+        val big = "x".repeat(3 * 1024 * 1024)
+        serve("/playlist.m3u8" to big)
+        val dir = Files.createTempDirectory("vertex-hls-big").toFile()
+        val thrown = runCatching {
+            MediaManifestDownloader().download(
+                client, server.url("/playlist.m3u8").toString(), dir, "video.ts",
+                MediaManifestDownloader.Kind.HLS, emptyMap(),
+            )
+        }.exceptionOrNull()
+        assertTrue(thrown is java.io.IOException)
+        assertTrue(thrown!!.message!!.contains("2", ignoreCase = true) || thrown.message!!.contains("limit", ignoreCase = true))
+    }
+
+    @Test fun `parseHls enforces segment cap incrementally`() = runTest {
+        // MAX_SEGMENTS + 1 refs: the cap must fire while parsing, before any
+        // segment is fetched.
+        val lines = buildString {
+            append("#EXTM3U\n#EXT-X-TARGETDURATION:2\n")
+            for (i in 0..MediaManifestDownloader.MAX_SEGMENTS) {
+                append("#EXTINF:1,\n/seg$i.ts\n")
+            }
+            append("#EXT-X-ENDLIST\n")
+        }
+        serve("/playlist.m3u8" to lines)
+        assertThat(lines.length).isLessThan(2 * 1024 * 1024)
+        val dir = Files.createTempDirectory("vertex-hls-cap").toFile()
+        val thrown = runCatching {
+            MediaManifestDownloader().download(
+                client, server.url("/playlist.m3u8").toString(), dir, "video.ts",
+                MediaManifestDownloader.Kind.HLS, emptyMap(),
+            )
+        }.exceptionOrNull()
+        assertTrue(thrown is java.io.IOException)
+        assertTrue(thrown!!.message!!.contains("segment limit", ignoreCase = true))
+    }
+
+    @Test fun `parseDash rejects zero duration segment`() = runTest {
+        val mpd = """<?xml version="1.0"?><MPD mediaPresentationDuration="PT4S"><Period><AdaptationSet mimeType="video/mp4"><Representation><BaseURL>${server.url("/")}</BaseURL><SegmentTemplate timescale="1" media="seg-${'$'}Number${'$'}.m4s" initialization="init.mp4" startNumber="1"><SegmentTimeline><S t="0" d="0"/></SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></Period></MPD>"""
+        serve(
+            "/manifest.mpd" to mpd,
+            "/init.mp4" to "INIT",
+        )
+        val dir = Files.createTempDirectory("vertex-dash-zero").toFile()
+        val thrown = runCatching {
+            MediaManifestDownloader().download(
+                client, server.url("/manifest.mpd").toString(), dir, "video.mp4",
+                MediaManifestDownloader.Kind.DASH, emptyMap(),
+            )
+        }.exceptionOrNull()
+        assertTrue(thrown is java.io.IOException)
+        assertTrue(thrown!!.message!!.contains("duration", ignoreCase = true))
+    }
+
+    @Test fun `download enforces total cap across segments`() = runTest {
+        // AUD-567: segments whose cumulative bytes exceed MAX_TOTAL_BYTES
+        // (4 GiB) throw before the batch finishes. Downloading 4 GiB for a
+        // test is infeasible, so the segment part is pre-seeded as a sparse
+        // file: setLength reports the full logical size while occupying no
+        // disk, and the matching .size file makes the downloader reuse it
+        // instead of fetching the segment.
+        serve(
+            "/playlist.m3u8" to "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\n/seg0.ts\n#EXT-X-ENDLIST\n",
+        )
+        val dir = Files.createTempDirectory("vertex-hls-totalcap").toFile()
+        val partDir = java.io.File(dir, "segments").apply { mkdirs() }
+        val part = java.io.File(partDir, "000000.part")
+        val overCap = MediaManifestDownloader.MAX_TOTAL_BYTES + 1
+        java.io.RandomAccessFile(part, "rw").use { it.setLength(overCap) }
+        java.io.File(partDir, "000000.size").writeText(overCap.toString())
+        try {
+            val thrown = runCatching {
+                MediaManifestDownloader().download(
+                    client, server.url("/playlist.m3u8").toString(), dir, "video.ts",
+                    MediaManifestDownloader.Kind.HLS, emptyMap(),
+                )
+            }.exceptionOrNull()
+            assertTrue(thrown is java.io.IOException)
+            assertTrue(thrown!!.message!!.contains("total size limit", ignoreCase = true))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

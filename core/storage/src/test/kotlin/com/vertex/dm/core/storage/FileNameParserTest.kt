@@ -77,6 +77,17 @@ class FileNameParserTest {
         assertThat(FileNameParser.sanitize("CON")).isEqualTo("_CON")
     }
 
+    // AUD-585: the reserved-stem rule must also fire when an extension is present.
+
+    @Test
+    fun `sanitize prefixes reserved stem with extension`() {
+        assertThat(FileNameParser.sanitize("CON.txt")).isEqualTo("_CON.txt")
+        assertThat(FileNameParser.sanitize("con")).isEqualTo("_con")
+        assertThat(FileNameParser.sanitize("con.txt")).isEqualTo("_con.txt")
+        assertThat(FileNameParser.sanitize("NUL.mp4")).isEqualTo("_NUL.mp4")
+        assertThat(FileNameParser.sanitize("video.txt")).isEqualTo("video.txt")
+    }
+
     @Test
     fun `path traversal segments are neutralized`() {
         val name = FileNameParser.sanitize("../../etc/passwd")

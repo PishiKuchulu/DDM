@@ -70,8 +70,9 @@ abstract class DataModule {
         fun provideTorrentEngine(
             @ApplicationContext context: android.content.Context,
             sessionManager: TorrentSessionManager,
+            cacheLocation: com.vertex.dm.core.common.cache.CacheLocationSource,
         ): com.vertex.dm.core.torrent.engine.TorrentEngine =
-            com.vertex.dm.core.torrent.engine.TorrentEngine(context, sessionManager)
+            com.vertex.dm.core.torrent.engine.TorrentEngine(context, sessionManager, cacheLocation)
 
         @Provides
         @Singleton
@@ -128,6 +129,12 @@ fun com.vertex.dm.core.datastore.UserPreferences.toEngineConfig(): EngineConfig 
         defaultMaxRetries = defaultMaxRetries,
         connectTimeoutSeconds = connectTimeoutSeconds,
         readTimeoutSeconds = readTimeoutSeconds,
+        seedEnabled = seedEnabled,
+        seedRatioLimit = seedRatioLimit,
+        seedTimeLimitMinutes = seedTimeLimitMinutes,
+        proxy = proxy,
+        torrentDhtEnabled = torrentDhtEnabled,
+        torrentUploadLimitBps = torrentUploadLimitBps,
     )
 
 /**

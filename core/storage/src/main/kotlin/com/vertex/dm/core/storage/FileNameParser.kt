@@ -53,7 +53,9 @@ object FileNameParser {
         name = Normalizer.normalize(name, Normalizer.Form.NFC)
         if (name.isBlank()) name = fallbackName(mimeType, "download")
         if (name.toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES) name = truncateKeepingExtension(name)
-        if (name.uppercase() in RESERVED_WINDOWS) name = "_$name"
+        // Compare the stem, not the whole name: "CON.txt" is reserved on
+        // Windows exactly like "CON". The extension is kept.
+        if (name.substringBefore('.').uppercase() in RESERVED_WINDOWS) name = "_$name"
         name = ensureExtension(name, mimeType)
         // An appended extension can push a byte-exact name over the limit.
         if (name.toByteArray(Charsets.UTF_8).size > MAX_NAME_BYTES) name = truncateKeepingExtension(name)

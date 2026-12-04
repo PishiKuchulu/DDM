@@ -57,16 +57,6 @@ class SpeedTracker(
             .coerceAtLeast(0)
     }
 
-    /** Average since tracking began (bytes/second). */
-    fun averageBps(now: Long = nowProvider()): Long {
-        if (samples.isEmpty()) return 0L
-        val first = samples.peekFirst() ?: return 0L
-        val last = samples.peekLast() ?: return 0L
-        val elapsed = (last.timestamp - first.timestamp).coerceAtLeast(1)
-        return ((last.totalBytes - first.totalBytes) * 1_000_000_000L / elapsed)
-            .coerceAtLeast(0)
-    }
-
     /** Adds a sample point for the sparkline (call ~1 Hz from the aggregator). */
     fun pushSparklineSample(bps: Long) {
         sparkline.addLast(bps)

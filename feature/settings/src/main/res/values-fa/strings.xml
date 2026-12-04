@@ -10,6 +10,13 @@
     <string name="settings_theme_light">روشن</string>
     <string name="settings_theme_dark">تیره</string>
     <string name="settings_theme_oled">مشکی OLED</string>
+    <string name="settings_accent">رنگ تأکید</string>
+    <string name="settings_accent_orange">نارنجی</string>
+    <string name="settings_accent_blue">آبی</string>
+    <string name="settings_accent_green">سبز</string>
+    <string name="settings_accent_violet">بنفش</string>
+    <string name="settings_accent_rose">صورتی</string>
+    <string name="settings_accent_teal">فیروزه‌ای</string>
     <string name="settings_dynamic_color">رنگ پویا</string>
     <string name="settings_dynamic_color_sub">استفاده از رنگ‌های کاغذدیواری (Material You)</string>
     <string name="settings_language">زبان</string>
@@ -77,6 +84,25 @@
     <string name="settings_only_charging_sub">حفظ سلامت باتری در دانلودهای بزرگ</string>
     <string name="settings_min_free_storage">کمینه فضای آزاد (مگابایت)</string>
     <string name="settings_min_free_storage_sub">دانلودها با کمتر شدن فضا متوقف می‌شوند</string>
+    <string name="settings_cache_location">محل ذخیره کش</string>
+    <string name="settings_cache_location_sub">محل ذخیره فایل‌های موقت (بخش‌های دانلود، فایل‌های کاری تورنت). فقط برای دانلودها و تورنت‌های جدید اعمال می‌شود؛ دانلودهای در حال اجرا در پوشه فعلی خود می‌مانند.</string>
+    <string name="settings_cache_free">%1$s آزاد</string>
+    <string name="settings_cache_internal">داخلی</string>
+    <string name="settings_cache_external">خارجی</string>
+    <string name="settings_cache_custom">حجم دلخواه</string>
+    <string name="settings_cache_custom_sub">کش برنامه روی حجم انتخابی شما، مثلاً کارت حافظه</string>
+    <string name="settings_cache_choose_volume">انتخاب حجم</string>
+    <string name="settings_cache_volume_title">انتخاب حجم کش</string>
+    <string name="settings_cache_no_volumes">حجم ذخیره‌سازی دیگری در این دستگاه در دسترس نیست.</string>
+    <string name="settings_cache_no_volume">هنوز حجمی انتخاب نشده است</string>
+    <string name="settings_cache_invalid">حجم انتخاب‌شده دیگر در دسترس نیست — تا انتخاب حجم دیگر از حافظه داخلی استفاده می‌شود.</string>
+    <string name="settings_cache_size">حجم کش: %1$s</string>
+    <string name="settings_cache_size_sub">فایل‌های موقت همه دانلودها و تورنت‌ها، در همه محل‌ها</string>
+    <string name="settings_cache_clear">پاک کردن کش</string>
+    <string name="settings_cache_clear_msg">فایل‌های موقت دانلودهای تمام‌شده حذف شوند؟ فایل‌های دانلودهای در حال اجرا، متوقف‌شده یا در حال سید حفظ می‌شوند.</string>
+    <string name="settings_cache_cleared">کش پاک شد: %1$s آزاد شد</string>
+    <string name="settings_cache_switched">محل کش تغییر کرد — %1$d پوشه منتقل شد، %2$d پوشه سر جایش ماند (در حال استفاده)</string>
+    <string name="settings_cache_move_failed"> — %1$d پوشه منتقل نشد و در محل قبلی ماند</string>
 
     <!-- Privacy -->
     <string name="settings_privacy">حریم خصوصی</string>
@@ -141,4 +167,44 @@
     <string name="settings_pin">PIN</string>
     <string name="settings_pin_requirement">برای قفل امن‌تر، از ۶ تا ۱۲ رقم استفاده کنید.</string>
     <string name="settings_confirm_pin">تأیید PIN</string>
+
+    <!-- Update -->
+    <string name="settings_update">به‌روزرسانی</string>
+    <string name="settings_update_current">نسخه فعلی %1$s (بیلد %2$d)</string>
+    <string name="settings_update_check">بررسی به‌روزرسانی</string>
+    <string name="settings_update_checking">در حال بررسی به‌روزرسانی…</string>
+    <string name="settings_update_up_to_date">شما از آخرین نسخه استفاده می‌کنید.</string>
+    <string name="settings_update_available">به‌روزرسانی موجود است: %1$s</string>
+    <string name="settings_update_download">دانلود به‌روزرسانی</string>
+    <string name="settings_update_downloading">در حال دانلود… %1$d%%</string>
+    <string name="settings_update_downloaded">دانلود کامل شد — برای نصب ضربه بزنید</string>
+    <string name="settings_update_install">نصب</string>
+    <string name="settings_update_cancel">لغو</string>
+    <string name="settings_update_failed">به‌روزرسانی ناموفق بود: %1$s</string>
+    <string name="settings_update_no_package">بسته به‌روزرسانی برای این دستگاه موجود نیست.</string>
+    <string name="settings_torrent">بیت‌تورنت</string>
+    <string name="settings_seed_enabled">سید کردن تورنت‌های کامل‌شده</string>
+    <string name="settings_seed_enabled_sub">تورنت‌های کامل‌شده را برای همتایان دیگر آپلود کنید. به‌صورت پیش‌فرض خاموش است؛ هر تورنت می‌تواند جداگانه تغییر کند.</string>
+    <string name="settings_seed_ratio_limit">توقف سید کردن در نسبت (خالی = نامحدود)</string>
+    <string name="settings_seed_ratio_hint">۰ = نامحدود</string>
+    <string name="settings_seed_time_limit">توقف سید کردن پس از چند دقیقه (خالی = نامحدود)</string>
+    <string name="settings_seed_time_hint">۰ = نامحدود</string>
+    <string name="settings_torrent_dht_enabled">فعال‌سازی DHT</string>
+    <string name="settings_torrent_dht_enabled_sub">برای یافتن همتایان بدون ترکر از جدول هش توزیع‌شده استفاده شود.</string>
+    <string name="settings_torrent_upload_limit">محدودیت سرعت آپلود (کیلوبایت بر ثانیه، خالی = نامحدود)</string>
+    <string name="settings_torrent_upload_limit_hint">۰ = نامحدود</string>
+    <string name="settings_invalid_number">عدد معتبر وارد کنید</string>
+    <string name="settings_invalid_time">زمان معتبر به قالب HH:MM وارد کنید</string>
+    <string name="settings_cookies_imported">%1$d کوکی وارد شد</string>
+    <string name="settings_cookies_none">در این فایل کوکی‌ای یافت نشد</string>
+    <string name="settings_accent_dynamic_hint">در حالت رنگ پویا، رنگ تأکیدی از رنگ‌های تصویر زمینه پیروی می‌کند. برای انتخاب رنگ تأکیدی، رنگ پویا را خاموش کنید.</string>
+    <string name="settings_weekday_mon">د</string>
+    <string name="settings_weekday_tue">س</string>
+    <string name="settings_weekday_wed">چ</string>
+    <string name="settings_weekday_thu">پ</string>
+    <string name="settings_weekday_fri">ج</string>
+    <string name="settings_weekday_sat">ش</string>
+    <string name="settings_weekday_sun">ی</string>
+    <string name="settings_switch_on">روشن</string>
+    <string name="settings_switch_off">خاموش</string>
 </resources>

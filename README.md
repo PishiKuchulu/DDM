@@ -10,8 +10,18 @@ A production-grade Android download manager: **multi-part parallel downloading, 
 ![targetSdk](https://img.shields.io/badge/targetSdk-35-green)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.20-purple)
 ![Compose](https://img.shields.io/badge/Compose-BOM%202024.09-4285F4)
-![Tests](https://img.shields.io/badge/tests-229%20passing-brightgreen)
-![Version](https://img.shields.io/badge/version-1.12.0-orange)
+![Tests](https://img.shields.io/badge/tests-509%20(506%20passing%2C%203%20skipped)-brightgreen)
+![Version](https://img.shields.io/badge/version-1.12.5-orange)
+
+> **v1.12.5 —** Forensic audit fix wave (prompt edition 0): all 7 HIGH and 42 of 44 MEDIUM findings fixed — queue/Details pause & cancel now work, redirect-target SSRF closed, PIN lockout persisted, torrent honours the proxy (DHT toggle + upload cap in Settings), auto-resume honoured at startup, storage gate fixed, plus engine/repository/ViewModel/torrent test coverage (509 unit tests, Kover wired). See `docs/RELEASE_NOTES.md`.
+
+> **v1.12.4 —** Atelier theme ported from Anvex (warm Paper/Ink schemes, Vazirmatn font bundled under SIL OFL 1.1, six accent dots in Settings → General, Atelier radii 12/16/20/28/36 and type scale). Layouts, navigation, icons, launcher icon and splash are untouched.
+
+> **v1.12.3 —** User-selectable cache location (Settings → Battery &amp; storage): Internal (default), External app-private cache, or a Custom storage volume (e.g. SD card) chosen from the volumes the OS exposes. Governs chunk `.part` files and torrent work dirs (incl. `resume.dat`); final download destinations and updater APK staging are unchanged. Applies to new downloads/torrents; idle cache migrates best-effort on switch, running downloads keep their folder.
+
+> **v1.12.2 —** Torrent completeness (per-file selection/priorities, seeding with ratio/time limits, fast-resume data, manual trackers), per-download speed limit editable from Details, and an in-app updater ported from Anvex (GitHub Releases, mandatory `.sha256` sidecar, same-signer verification, per-ABI asset picking). Settings stays an accordion, now with Torrent and Update sections.
+
+> **v1.12.1 —** Launcher icon art re-framed inside the launcher safe zone (no more edge cropping) with the adaptive background matched to the art; Settings is now an accordion (each section expands/collapses on tap, General open by default, several sections may be open at once, typed-but-unsaved text survives collapsing a section).
 
 > **v1.12.0 — Dragon Download Manager (rebrand of Vertex Download Manager).** New name and dragon launcher icon, release-signing wiring via `keystore.properties`, a max-retries control in Settings, app-lock attempt throttling (6-digit minimum, lockout backoff), torrent-folder open/delete in Files, and a foreground-service start for the widget action. Dead analytics/crash switches were removed: the app collects no analytics and sends no crash reports. **Build/runtime verification is intentionally pending for this source checkpoint.** See `docs/RELEASE_NOTES.md`.
 

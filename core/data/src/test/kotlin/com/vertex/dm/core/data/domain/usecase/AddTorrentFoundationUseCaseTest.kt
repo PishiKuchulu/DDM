@@ -28,5 +28,17 @@ class AddTorrentFoundationUseCaseTest {
             calls++
             return 1L
         }
+        override suspend fun getTorrentMetadata(downloadId: Long) = null
+        override fun observeTorrentMetadata(downloadId: Long) =
+            kotlinx.coroutines.flow.flowOf<com.vertex.dm.core.database.entity.TorrentMetadataEntity?>(null)
+        override suspend fun getTorrentFiles(downloadId: Long) = emptyList<com.vertex.dm.core.torrent.model.TorrentFileDescriptor>()
+        override suspend fun updateTorrentMetadataFiles(downloadId: Long, metadata: TorrentMetadata) = Unit
+        override suspend fun getFileSelections(downloadId: Long) = emptyList<com.vertex.dm.core.torrent.model.TorrentFileSelection>()
+        override suspend fun updateFileSelection(downloadId: Long, selections: List<com.vertex.dm.core.torrent.model.TorrentFileSelection>) = Unit
+        override suspend fun getExtraTrackers(downloadId: Long) = emptyList<String>()
+        override suspend fun addExtraTracker(downloadId: Long, url: String) = Result.success(Unit)
+        override suspend fun removeExtraTracker(downloadId: Long, url: String) = Result.success(Unit)
+        override suspend fun setSeedEnabled(downloadId: Long, enabled: Boolean) = Unit
+        override suspend fun setSeedLimits(downloadId: Long, ratioLimit: Float, timeLimitMinutes: Long) = Unit
     }
 }

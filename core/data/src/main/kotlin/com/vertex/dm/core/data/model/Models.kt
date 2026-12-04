@@ -22,6 +22,7 @@ data class Download(
     val status: DownloadStatus,
     val priority: DownloadPriority,
     val queueOrder: Long,
+    val speedLimitBps: Long = 0L,
     val totalBytes: Long,
     val downloadedBytes: Long,
     val speedBps: Long,

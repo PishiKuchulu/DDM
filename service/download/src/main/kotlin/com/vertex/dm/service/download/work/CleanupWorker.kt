@@ -12,6 +12,7 @@ import com.vertex.dm.core.data.repository.SettingsRepository
 import com.vertex.dm.core.database.dao.DownloadChunkDao
 import com.vertex.dm.core.database.dao.DownloadHistoryDao
 import com.vertex.dm.core.database.dao.DownloadDao
+import com.vertex.dm.core.database.dao.TorrentMetadataDao
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.File
@@ -34,19 +35,42 @@ class CleanupWorker @AssistedInject constructor(
     private val chunkDao: DownloadChunkDao,
     private val historyDao: DownloadHistoryDao,
     private val downloadDao: DownloadDao,
+    private val torrentMetadataDao: TorrentMetadataDao,
     private val settings: SettingsRepository,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        runCatching { cleanupOrphanTempFiles() }
-        runCatching { pruneHistoryRetention() }
-        runCatching { removeDeletedFileEntries() }
-        return Result.success()
+        // A step that keeps failing must surface as retry, not silent
+        // success: a worker that always succeeds hides a broken sweep.
+        val failures = mutableListOf<String>()
+        runCatching { cleanupOrphanTempFiles() }.onFailure { failures += "temp: ${it.message}" }
+        runCatching { cleanupOrphanTorrentDirs() }.onFailure { failures += "torrent: ${it.message}" }
+        runCatching { pruneHistoryRetention() }.onFailure { failures += "history: ${it.message}" }
+        runCatching { removeDeletedFileEntries() }.onFailure { failures += "deleted-files: ${it.message}" }
+        return if (failures.isEmpty()) {
+            Result.success()
+        } else {
+            android.util.Log.w("CleanupWorker", "Cleanup failed: ${failures.joinToString("; ")}")
+            if (runAttemptCount >= 3) Result.failure() else Result.retry()
+        }
     }
 
     private suspend fun cleanupOrphanTempFiles() {
         val referenced = chunkDao.downloadIdsWithChunks().toSet()
-        val partsRoot = File(applicationContext.cacheDir, "parts")
+        val prefs = runCatching { settings.current() }.getOrNull()
+        val setting = com.vertex.dm.core.common.cache.CacheLocationSetting(
+            prefs?.cacheLocationMode
+                ?: com.vertex.dm.core.common.cache.CacheLocationMode.INTERNAL,
+            prefs?.cacheLocationCustomPath,
+        )
+        val partsRoots = com.vertex.dm.core.common.cache.CacheLocationResolver
+            .allPartsRoots(applicationContext, setting)
+        partsRoots.forEach { partsRoot ->
+            cleanupOrphanTempFilesUnder(partsRoot, referenced)
+        }
+    }
+
+    private suspend fun cleanupOrphanTempFilesUnder(partsRoot: File, referenced: Set<Long>) {
         if (!partsRoot.exists()) return
         partsRoot.listFiles()?.forEach { dir ->
             val id = dir.name.toLongOrNull() ?: return@forEach
@@ -63,6 +87,45 @@ class CleanupWorker @AssistedInject constructor(
             }.getOrNull()
             if (status == null || status.isTerminal) {
                 dir.deleteRecursively()
+            }
+        }
+    }
+
+    /**
+     * Torrent working dirs mirror the parts pass: a per-download dir whose
+     * row is gone, or whose download reached a terminal state without
+     * seeding, is orphaned. Actively seeding torrents are never deleted.
+     */
+    private suspend fun cleanupOrphanTorrentDirs() {
+        val prefs = runCatching { settings.current() }.getOrNull()
+        val setting = com.vertex.dm.core.common.cache.CacheLocationSetting(
+            prefs?.cacheLocationMode
+                ?: com.vertex.dm.core.common.cache.CacheLocationMode.INTERNAL,
+            prefs?.cacheLocationCustomPath,
+        )
+        val torrentRoots = com.vertex.dm.core.common.cache.CacheLocationResolver
+            .allTorrentRoots(applicationContext, setting)
+        torrentRoots.forEach { root ->
+            if (!root.exists()) return@forEach
+            root.listFiles()?.forEach { dir ->
+                val id = dir.name.toLongOrNull() ?: return@forEach
+                if (!dir.isDirectory) return@forEach
+                val entity = downloadDao.getById(id) ?: run {
+                    dir.deleteRecursively()
+                    return@forEach
+                }
+                val status = runCatching {
+                    com.vertex.dm.core.common.DownloadStatus.valueOf(entity.status)
+                }.getOrNull()
+                // Seeding is tracked on the torrent row, not on the download
+                // status: a COMPLETED torrent with seeding on must keep its
+                // working dir, or seeding silently dies.
+                val seeding = runCatching {
+                    torrentMetadataDao.getByDownloadId(id)?.seedEnabled == true
+                }.getOrDefault(false)
+                if (!seeding && (status == null || status.isTerminal)) {
+                    dir.deleteRecursively()
+                }
             }
         }
     }

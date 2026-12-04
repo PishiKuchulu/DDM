@@ -65,4 +65,18 @@
     <string name="add_destination_ready">آماده است. دانلودها از مسیر پیش‌فرض تنظیمات استفاده می‌کنند.</string>
     <string name="add_destination_setup">برای اینکه هر بار مسیر انتخاب نکنید، مقصد پیش‌فرض را از تنظیمات تعیین کنید.</string>
     <string name="add_http_warning">این دانلود از HTTP (بدون رمزنگاری) استفاده می‌کند. در صورت امکان HTTPS را ترجیح دهید.</string>
+    <string name="add_imported_torrent_title">فایل‌های تورنت</string>
+    <string name="add_imported_torrent_note">تورنت در حالت متوقف در صف قرار گرفت. فایل‌هایی را که نمی‌خواهید از انتخاب خارج کنید؛ اولویت‌ها هنگام شروع اعمال می‌شوند.</string>
+    <string name="add_imported_torrent_count">نمایش %1$d از %2$d فایل</string>
+    <string name="add_imported_torrent_done">انجام شد</string>
+    <string name="add_priority_skip">رد کردن</string>
+    <string name="add_priority_low">کم</string>
+    <string name="add_priority_normal">معمولی</string>
+    <string name="add_priority_high">زیاد</string>
+    <string name="add_url_placeholder">https://example.com/file.zip</string>
+    <string name="add_bulk_placeholder">https://…
+https://…</string>
+    <string name="add_invalid_number">عدد معتبر وارد کنید یا ۰ برای نامحدود</string>
+    <string name="add_switch_on">روشن</string>
+    <string name="add_switch_off">خاموش</string>
 </resources>

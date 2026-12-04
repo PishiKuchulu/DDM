@@ -27,11 +27,15 @@ class BrowserViewModel @Inject constructor() : ViewModel() {
 
     fun onNavigated(canGoBack: Boolean, canGoForward: Boolean) {
         stateInternal.update {
-            it.copy(canGoBack = canGoBack, canGoForward = canGoForward)
+            it.copy(canGoBack = canGoBack, canGoForward = canGoForward, lastError = null)
         }
     }
 
     fun onPageError(message: String?) {
         stateInternal.update { it.copy(lastError = message) }
+    }
+
+    fun clearError() {
+        stateInternal.update { it.copy(lastError = null) }
     }
 }

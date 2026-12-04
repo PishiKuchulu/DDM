@@ -7,6 +7,8 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.vertex.dm.core.common.ConflictPolicy
 import com.vertex.dm.core.common.DownloadCategory
+import com.vertex.dm.core.common.cache.CacheLocationResolver
+import com.vertex.dm.core.common.cache.CacheLocationSource
 import com.vertex.dm.core.storage.model.DownloadTarget
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -28,6 +30,7 @@ import javax.inject.Singleton
 @Singleton
 class StorageManager @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val cacheLocation: CacheLocationSource,
 ) {
 
     /** App-private download directory; also hosts chunk temp files. */
@@ -36,9 +39,21 @@ class StorageManager @Inject constructor(
             if (!exists()) mkdirs()
         }
 
-    /** Per-download temp directory for .part files. */
+    /**
+     * Per-download temp directory for .part files, under the user's chosen
+     * cache location. When the entry already exists under a previous
+     * location (download started before a switch), that directory is
+     * returned so cleanup touches the files that actually exist.
+     */
     fun tempDirFor(downloadId: Long): File =
-        File(context.cacheDir, "parts/$downloadId").apply { if (!exists()) mkdirs() }
+        CacheLocationResolver.entryDir(
+            cacheLocation.partsRoot(),
+            cacheLocation.allPartsRoots().filter { it != cacheLocation.partsRoot() },
+            downloadId,
+        ).apply { if (!exists()) mkdirs() }
+
+    /** The parts root new downloads use (for cache-size display and cleanup). */
+    fun partsRoot(): File = cacheLocation.partsRoot()
 
     fun freeBytesAtPrivateDir(): Long = privateDownloadsDir.usableSpace
 
@@ -227,7 +242,9 @@ class StorageManager @Inject constructor(
                     if (candidate.exists()) candidate.deleteRecursively()
                     candidate
                 } else {
-                    uniqueDirectory(candidate.parentFile!!, candidate.name)
+                    val parent = candidate.parentFile
+                        ?: throw IllegalStateException("Torrent target has no parent directory")
+                    uniqueDirectory(parent, candidate.name)
                 }
             }
             root.parentFile?.mkdirs()
@@ -307,7 +324,10 @@ class StorageManager @Inject constructor(
             ?: throw IOException("Cannot open input stream for ${prepared.uri}")
 
     fun delete(prepared: DownloadTarget.Prepared): Boolean = when (val t = prepared.target) {
-        is DownloadTarget.AppPrivate -> File(Uri.parse(prepared.uri).path!!).delete()
+        is DownloadTarget.AppPrivate -> {
+            val path = Uri.parse(prepared.uri).path ?: return false
+            File(path).delete()
+        }
         is DownloadTarget.SafDocument ->
             DocumentFile.fromTreeUri(context, Uri.parse(t.treeUri))
                 ?.findFile(t.fileName)?.delete() ?: false
@@ -316,8 +336,11 @@ class StorageManager @Inject constructor(
 
     fun fileExistsAndSize(prepared: DownloadTarget.Prepared): Long = runCatching {
         when (prepared.target) {
-            is DownloadTarget.AppPrivate -> File(Uri.parse(prepared.uri).path!!).let {
-                if (it.exists()) it.length() else -1L
+            is DownloadTarget.AppPrivate -> {
+                val path = Uri.parse(prepared.uri).path ?: return@runCatching -1L
+                File(path).let {
+                    if (it.exists()) it.length() else -1L
+                }
             }
             else -> openInput(prepared).use { stream ->
                 var total = 0L

@@ -10,14 +10,17 @@
     <string name="files_grid_mode">نمایش شبکه‌ای</string>
     <string name="files_list_mode">نمایش فهرستی</string>
     <string name="files_filter_all">همه</string>
-    <string name="files_filter_incomplete">ناتمام</string>
     <string name="files_empty">هنوز فایلی نیست</string>
     <string name="files_empty_msg">دانلودهای تکمیل‌شده به‌صورت خودکار اینجا نمایش داده می‌شوند.</string>
-    <string name="files_no_incomplete">هیچ مورد ناتمامی نیست</string>
-    <string name="files_no_incomplete_msg">همه دانلودهای شما کامل شده‌اند.</string>
     <string name="files_selected">%1$d مورد انتخاب شد</string>
     <string name="files_deleted">%1$d فایل حذف شد</string>
     <string name="files_total_downloads">دانلودها: %1$s</string>
     <string name="files_count">%1$d فایل</string>
     <string name="files_free_space">%1$s فضای آزاد</string>
+    <string name="files_delete_confirm_title">فایل‌های انتخاب‌شده حذف شوند؟</string>
+    <string name="files_delete_confirm_msg">%1$d فایل برای همیشه حذف شود؟ این کار قابل بازگشت نیست.</string>
+    <string name="files_delete_single_title">این فایل حذف شود؟</string>
+    <string name="files_delete_single_msg">«%1$s» برای همیشه حذف شود؟ این کار قابل بازگشت نیست.</string>
+    <string name="files_incomplete_count">%1$d دانلود هنوز ناتمام است</string>
+    <string name="files_clear_search">پاک کردن جستجو</string>
 </resources>

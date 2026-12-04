@@ -1,10 +1,13 @@
 package com.vertex.dm.feature.browser
 
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebSettings
+import android.webkit.SslErrorHandler
+import android.net.http.SslError
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,18 +15,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -31,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +54,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vertex.dm.core.common.DownloadCategory
 import com.vertex.dm.core.common.R as CommonR
+import com.vertex.dm.core.common.util.TimeUtils
 import com.vertex.dm.core.common.util.UrlValidator
 import com.vertex.dm.core.designsystem.theme.VertexTheme
 import com.vertex.dm.core.storage.MimeTypeMapper
@@ -67,6 +75,8 @@ fun BrowserScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var urlInput by rememberSaveable { mutableStateOf(initialUrl ?: "") }
     var caughtUrl by remember { mutableStateOf<String?>(null) }
+    var caughtName by remember { mutableStateOf<String?>(null) }
+    var caughtInfo by remember { mutableStateOf<String?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     val themeBackgroundArgb = VertexTheme.backgroundArgb()
 
@@ -106,7 +116,8 @@ fun BrowserScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .imePadding(),
         ) {
             // URL bar
             OutlinedTextField(
@@ -116,6 +127,18 @@ fun BrowserScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
+                trailingIcon = if (urlInput.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { urlInput = "" }) {
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.browser_clear),
+                            )
+                        }
+                    }
+                } else null,
+                placeholder = { Text(stringResource(R.string.browser_address_hint)) },
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 singleLine = true,
                 shape = MaterialTheme.shapes.extraLarge,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -138,14 +161,33 @@ fun BrowserScreen(
                 )
             }
 
+            state.lastError?.let { error ->
+                ErrorBanner(
+                    message = error,
+                    onRetry = {
+                        viewModel.clearError()
+                        webView?.reload()
+                    },
+                    onDismiss = viewModel::clearError,
+                )
+            }
+
             caughtUrl?.let { url ->
                 CatchBanner(
                     url = url,
+                    displayName = caughtName,
+                    info = caughtInfo,
                     onDownload = {
                         onCatchDownload(url)
                         caughtUrl = null
+                        caughtName = null
+                        caughtInfo = null
                     },
-                    onDismiss = { caughtUrl = null },
+                    onDismiss = {
+                        caughtUrl = null
+                        caughtName = null
+                        caughtInfo = null
+                    },
                 )
             }
 
@@ -170,8 +212,18 @@ fun BrowserScreen(
                         // modes don't flash a white page background.
                         setBackgroundColor(themeBackgroundArgb)
 
-                        setDownloadListener { url, _, _, _, _ ->
+                        setDownloadListener { url, _, contentDisposition, mimetype, contentLength ->
                             caughtUrl = url
+                            caughtName = filenameFromContentDisposition(contentDisposition)
+                                ?: url.substringAfterLast('/').ifBlank { null }
+                            caughtInfo = listOfNotNull(
+                                mimetype,
+                                if (contentLength > 0) {
+                                    TimeUtils.formatBytes(contentLength)
+                                } else {
+                                    null
+                                },
+                            ).joinToString(" · ").ifBlank { null }
                         }
 
                         webChromeClient = object : WebChromeClient() {
@@ -193,6 +245,8 @@ fun BrowserScreen(
                                     DownloadCategory.OTHER
                                 ) {
                                     caughtUrl = url
+                                    caughtName = segment.ifBlank { null }
+                                    caughtInfo = null
                                     return true
                                 }
                                 return false
@@ -215,10 +269,39 @@ fun BrowserScreen(
                                     viewModel.onPageError(error.description?.toString())
                                 }
                             }
+
+                            override fun onReceivedHttpError(
+                                view: WebView,
+                                request: WebResourceRequest,
+                                errorResponse: WebResourceResponse,
+                            ) {
+                                if (request.isForMainFrame) {
+                                    viewModel.onPageError(
+                                        view.context.getString(
+                                            R.string.browser_http_error,
+                                            errorResponse.statusCode,
+                                        ),
+                                    )
+                                }
+                            }
+
+                            override fun onReceivedSslError(
+                                view: WebView,
+                                handler: SslErrorHandler,
+                                error: SslError,
+                            ) {
+                                // Never proceed past an SSL error; report it
+                                // and cancel the load.
+                                handler.cancel()
+                                viewModel.onPageError(
+                                    view.context.getString(R.string.browser_ssl_error),
+                                )
+                            }
                         }
 
-                        if (UrlValidator.normalize(urlInput) != null) {
-                            loadUrl(UrlValidator.normalize(urlInput)!!)
+                        val initialNormalized = UrlValidator.normalize(urlInput)
+                        if (initialNormalized != null) {
+                            loadUrl(initialNormalized)
                         } else {
                             loadUrl("about:blank")
                         }
@@ -238,8 +321,62 @@ fun BrowserScreen(
 }
 
 @Composable
+private fun ErrorBanner(
+    message: String,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = stringResource(R.string.browser_page_error),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onRetry) {
+                    Text(stringResource(CommonR.string.action_retry))
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(CommonR.string.action_dismiss))
+                }
+            }
+        }
+    }
+}
+
+/** Server filename from a Content-Disposition header, if one is present. */
+private fun filenameFromContentDisposition(contentDisposition: String?): String? {
+    if (contentDisposition.isNullOrBlank()) return null
+    val encoded = Regex("filename\\*\\s*=\\s*[^']*'[^']*'([^;]+)")
+        .find(contentDisposition)?.groupValues?.getOrNull(1)?.trim()
+    if (!encoded.isNullOrBlank()) {
+        return runCatching {
+            java.net.URLDecoder.decode(encoded, Charsets.UTF_8.name())
+        }.getOrNull()?.trim()?.trim('"')?.ifBlank { null } ?: encoded.trim('"')
+    }
+    return Regex("filename\\s*=\\s*\"?([^\";]+)\"?")
+        .find(contentDisposition)?.groupValues?.getOrNull(1)?.trim()?.ifBlank { null }
+}
+
+@Composable
 private fun CatchBanner(
     url: String,
+    displayName: String?,
+    info: String?,
     onDownload: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -257,10 +394,17 @@ private fun CatchBanner(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = url.substringAfterLast('/').ifBlank { url },
+                text = displayName ?: url.substringAfterLast('/').ifBlank { url },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (!info.isNullOrBlank()) {
+                Text(
+                    text = info,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onDownload) {

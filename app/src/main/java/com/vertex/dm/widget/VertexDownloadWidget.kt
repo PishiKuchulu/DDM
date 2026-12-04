@@ -10,6 +10,7 @@ import android.os.Build
 import android.widget.RemoteViews
 import com.vertex.dm.R
 import com.vertex.dm.core.common.DownloadStatus
+import com.vertex.dm.core.common.util.TimeUtils
 import com.vertex.dm.core.data.repository.SettingsRepository
 import com.vertex.dm.core.database.dao.DownloadDao
 import com.vertex.dm.core.downloader.engine.DownloadEngine
@@ -68,7 +69,7 @@ class VertexDownloadWidget : AppWidgetProvider() {
                 ids.forEach { id ->
                     val views = RemoteViews(context.packageName, R.layout.widget_download)
                     views.setTextViewText(R.id.widget_title, context.getString(R.string.widget_title))
-                    views.setTextViewText(R.id.widget_speed, formatSpeed(speed))
+                    views.setTextViewText(R.id.widget_speed, TimeUtils.formatSpeed(speed))
                     views.setTextViewText(R.id.widget_queue, context.getString(R.string.widget_queue, active, queued))
                     views.setProgressBar(R.id.widget_progress, 100, fraction, false)
                     views.setTextViewText(R.id.widget_progress_text, if (total > 0) "$fraction%" else context.getString(R.string.widget_no_active))
@@ -103,17 +104,6 @@ class VertexDownloadWidget : AppWidgetProvider() {
     }
 
     private fun immutableFlag(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
-
-    private fun formatSpeed(bytesPerSecond: Long): String {
-        if (bytesPerSecond <= 0) return contextlessSpeed()
-        val units = arrayOf("B/s", "KB/s", "MB/s", "GB/s")
-        var value = bytesPerSecond.toDouble()
-        var index = 0
-        while (value >= 1024 && index < units.lastIndex) { value /= 1024; index++ }
-        return "%.1f %s".format(java.util.Locale.US, value, units[index])
-    }
-
-    private fun contextlessSpeed(): String = "0 B/s"
 
     companion object {
         const val ACTION_REFRESH = "com.vertex.dm.action.WIDGET_REFRESH"

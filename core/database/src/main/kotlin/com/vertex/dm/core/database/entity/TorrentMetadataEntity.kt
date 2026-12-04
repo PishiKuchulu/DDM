@@ -48,4 +48,18 @@ data class TorrentMetadataEntity(
     val trackersJson: String,
     @ColumnInfo(name = "source_uri")
     val sourceUri: String?,
+    @ColumnInfo(name = "files_json")
+    val filesJson: String = "[]",
+    @ColumnInfo(name = "file_selection_json")
+    val fileSelectionJson: String? = null,
+    @ColumnInfo(name = "extra_trackers_json")
+    val extraTrackersJson: String = "[]",
+    @ColumnInfo(name = "seed_enabled")
+    val seedEnabled: Boolean = false,
+    @ColumnInfo(name = "seed_explicit")
+    val seedExplicit: Boolean = false,
+    @ColumnInfo(name = "seed_ratio_limit")
+    val seedRatioLimit: Float = 0f,
+    @ColumnInfo(name = "seed_time_limit_minutes")
+    val seedTimeLimitMinutes: Long = 0L,
 )

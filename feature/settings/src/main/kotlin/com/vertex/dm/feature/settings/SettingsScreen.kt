@@ -1,22 +1,43 @@
 package com.vertex.dm.feature.settings
 
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -24,6 +45,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -39,33 +63,66 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.biometric.BiometricManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vertex.dm.core.common.AtelierAccent
 import com.vertex.dm.core.common.NetworkPolicy
 import com.vertex.dm.core.common.ProxyMode
 import com.vertex.dm.core.common.ProxyType
+import com.vertex.dm.core.common.cache.CacheLocationMode
 import com.vertex.dm.core.common.ConflictPolicy
+import com.vertex.dm.core.common.update.AppUpdateController
 import com.vertex.dm.core.datastore.ThemeModePref
 import com.vertex.dm.core.datastore.UserPreferences
 import com.vertex.dm.core.designsystem.components.VertexCard
+import com.vertex.dm.core.designsystem.theme.AtelierAccentPresets
 import com.vertex.dm.core.designsystem.theme.VertexComponentSize
 import com.vertex.dm.core.designsystem.theme.VertexSpacing
 import com.vertex.dm.core.common.R as CommonR
 
 /**
- * All settings sections: General, Downloads, Network, Battery & Storage,
- * Privacy and Advanced.
+ * All settings sections: General, Downloads, Torrent, Scheduler, Cookies,
+ * Network, Proxy, Battery & Storage, Privacy, Advanced, and Update.
  */
+private const val SECTION_GENERAL = "general"
+private const val SECTION_DOWNLOADS = "downloads"
+private const val SECTION_TORRENT = "torrent"
+private const val SECTION_SCHEDULER = "scheduler"
+private const val SECTION_COOKIES = "cookies"
+private const val SECTION_NETWORK = "network"
+private const val SECTION_PROXY = "proxy"
+private const val SECTION_BATTERY = "battery"
+private const val SECTION_PRIVACY = "privacy"
+private const val SECTION_ADVANCED = "advanced"
+private const val SECTION_UPDATE = "update"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -73,19 +130,36 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val prefs by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val cacheInfo by viewModel.cacheInfo.collectAsStateWithLifecycle()
+    val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
+    var expandedSections by rememberSaveable { mutableStateOf(listOf(SECTION_GENERAL)) }
+    fun toggleSection(key: String) {
+        expandedSections = if (key in expandedSections) expandedSections - key else expandedSections + key
+    }
     val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
     var showClearDialog by remember { mutableStateOf(false) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
+    var showVolumeDialog by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
     val cookiePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) viewModel.importCookies(uri) }
 
     val clearedMsg = stringResource(R.string.settings_history_cleared)
+    val cookiesImportedPattern = stringResource(R.string.settings_cookies_imported)
+    val cookiesNoneMsg = stringResource(R.string.settings_cookies_none)
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 SettingsEvent.HistoryCleared -> snackbar.showSnackbar(clearedMsg)
-                SettingsEvent.SettingsReset -> Unit
+                is SettingsEvent.CookiesImported -> snackbar.showSnackbar(
+                    if (event.count > 0) cookiesImportedPattern.format(event.count)
+                    else cookiesNoneMsg,
+                )
+                is SettingsEvent.Error -> snackbar.showSnackbar(context.getString(event.messageRes))
+                is SettingsEvent.CacheNotice -> snackbar.showSnackbar(event.message)
             }
         }
     }
@@ -107,23 +181,83 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            GeneralSection(prefs, viewModel, onPickFolder = { folderPicker.launch(null) })
-            DownloadsSection(prefs, viewModel)
-            SchedulerSection(prefs, viewModel)
-            CookieSection(viewModel, onPick = { cookiePicker.launch(arrayOf("text/plain", "text/*", "application/json")) })
-            NetworkSection(prefs, viewModel)
-            ProxySection(prefs, viewModel)
-            BatteryStorageSection(prefs, viewModel)
+            GeneralSection(
+                prefs,
+                viewModel,
+                onPickFolder = { folderPicker.launch(null) },
+                expanded = SECTION_GENERAL in expandedSections,
+                onToggle = { toggleSection(SECTION_GENERAL) },
+            )
+            DownloadsSection(
+                prefs,
+                viewModel,
+                expanded = SECTION_DOWNLOADS in expandedSections,
+                onToggle = { toggleSection(SECTION_DOWNLOADS) },
+            )
+            TorrentSection(
+                prefs,
+                viewModel,
+                expanded = SECTION_TORRENT in expandedSections,
+                onToggle = { toggleSection(SECTION_TORRENT) },
+            )
+            SchedulerSection(
+                prefs,
+                viewModel,
+                expanded = SECTION_SCHEDULER in expandedSections,
+                onToggle = { toggleSection(SECTION_SCHEDULER) },
+            )
+            CookieSection(
+                viewModel,
+                onPick = { cookiePicker.launch(arrayOf("text/plain", "text/*", "application/json")) },
+                expanded = SECTION_COOKIES in expandedSections,
+                onToggle = { toggleSection(SECTION_COOKIES) },
+            )
+            NetworkSection(
+                prefs,
+                viewModel,
+                expanded = SECTION_NETWORK in expandedSections,
+                onToggle = { toggleSection(SECTION_NETWORK) },
+            )
+            ProxySection(
+                prefs,
+                viewModel,
+                expanded = SECTION_PROXY in expandedSections,
+                onToggle = { toggleSection(SECTION_PROXY) },
+            )
+            BatteryStorageSection(
+                prefs,
+                viewModel,
+                cacheInfo = cacheInfo,
+                cacheSizeBytes = cacheSizeBytes,
+                onChooseVolume = { showVolumeDialog = true },
+                onClearCache = { showClearCacheDialog = true },
+                expanded = SECTION_BATTERY in expandedSections,
+                onToggle = { toggleSection(SECTION_BATTERY) },
+            )
             PrivacySection(
                 prefs,
                 viewModel,
                 onClearHistory = { showClearDialog = true },
                 onSetPin = { showPinDialog = true },
+                expanded = SECTION_PRIVACY in expandedSections,
+                onToggle = { toggleSection(SECTION_PRIVACY) },
             )
-            AdvancedSection(prefs, viewModel)
+            AdvancedSection(
+                prefs,
+                viewModel,
+                expanded = SECTION_ADVANCED in expandedSections,
+                onToggle = { toggleSection(SECTION_ADVANCED) },
+            )
+            UpdateSection(
+                state = updateState,
+                controller = viewModel.updateController,
+                expanded = SECTION_UPDATE in expandedSections,
+                onToggle = { toggleSection(SECTION_UPDATE) },
+            )
             TextButton(onClick = onAbout, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text(stringResource(R.string.settings_about))
             }
@@ -159,28 +293,149 @@ fun SettingsScreen(
             },
         )
     }
+
+    if (showClearCacheDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearCacheDialog = false },
+            title = { Text(stringResource(R.string.settings_cache_clear)) },
+            text = { Text(stringResource(R.string.settings_cache_clear_msg)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearCacheDialog = false
+                    viewModel.clearCache()
+                }) { Text(stringResource(CommonR.string.action_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCacheDialog = false }) {
+                    Text(stringResource(CommonR.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showVolumeDialog) {
+        val context = LocalContext.current
+        AlertDialog(
+            onDismissRequest = { showVolumeDialog = false },
+            title = { Text(stringResource(R.string.settings_cache_volume_title)) },
+            text = {
+                Column {
+                    if (cacheInfo.volumes.isEmpty()) {
+                        Text(stringResource(R.string.settings_cache_no_volumes))
+                    }
+                    cacheInfo.volumes.forEach { volume ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.selectCustomCacheRoot(volume.path)
+                                    showVolumeDialog = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(volume.path, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    stringResource(
+                                        R.string.settings_cache_free,
+                                        Formatter.formatShortFileSize(context, volume.freeBytes),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showVolumeDialog = false }) {
+                    Text(stringResource(CommonR.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
-private fun SectionHeader(title: String) {
+private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = modifier.padding(top = 8.dp),
     )
+}
+
+@Composable
+private fun AccordionCard(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "accordionChevron",
+    )
+    VertexCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = title, onClick = onToggle),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionHeader(title, modifier = Modifier.weight(1f))
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.rotate(chevronRotation),
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                content()
+            }
+        }
+    }
 }
 
 @Composable
 private fun SettingRow(
     title: String,
     subtitle: String? = null,
+    toggleChecked: Boolean? = null,
+    onToggleChange: ((Boolean) -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
+    val switchOn = stringResource(R.string.settings_switch_on)
+    val switchOff = stringResource(R.string.settings_switch_off)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = VertexSpacing.xxs)
-            .heightIn(min = VertexComponentSize.minTouchTarget),
+            .heightIn(min = VertexComponentSize.minTouchTarget)
+            .then(
+                if (toggleChecked != null && onToggleChange != null) {
+                    Modifier
+                        .toggleable(
+                            value = toggleChecked,
+                            role = Role.Switch,
+                            onValueChange = onToggleChange,
+                        )
+                        .semantics {
+                            stateDescription =
+                                if (toggleChecked) switchOn else switchOff
+                        }
+                } else {
+                    Modifier
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -205,11 +460,14 @@ private fun GeneralSection(
     prefs: UserPreferences,
     viewModel: SettingsViewModel,
     onPickFolder: () -> Unit,
+    expanded: Boolean,
+    onToggle: () -> Unit,
 ) {
-    VertexCard {
-        SectionHeader(stringResource(R.string.settings_general))
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
+    AccordionCard(
+        title = stringResource(R.string.settings_general),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
         Text(
             stringResource(R.string.settings_theme),
             style = MaterialTheme.typography.bodyMedium,
@@ -223,17 +481,81 @@ private fun GeneralSection(
                     selected = prefs.themeMode == mode,
                     onClick = { viewModel.setTheme(mode) },
                     label = { Text(themeLabel(mode)) },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 )
+            }
+        }
+
+        Text(
+            stringResource(R.string.settings_accent),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        // Accent is inert while dynamic color is on (the theme ignores it),
+        // so grey the row out and say why instead of offering dead choices.
+        val accentDisabled = prefs.useDynamicColor
+        if (accentDisabled) {
+            Text(
+                stringResource(R.string.settings_accent_dynamic_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(vertical = VertexSpacing.xs),
+        ) {
+            AtelierAccent.entries.forEach { accent ->
+                val preset = AtelierAccentPresets[accent]
+                // Same swatch as Anvex: the preset's light gradient start.
+                val dot = preset?.gradStartLight ?: MaterialTheme.colorScheme.primary
+                val selected = accent == prefs.accent
+                val description = "${stringResource(R.string.settings_accent)}: ${accentLabel(accent)}"
+                Box(
+                    modifier = Modifier.size(48.dp).clip(CircleShape)
+                        .then(
+                            if (selected) {
+                                Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .clickable(
+                            enabled = !accentDisabled,
+                            role = Role.RadioButton,
+                        ) { viewModel.setAccent(accent) }
+                        .semantics {
+                            contentDescription = description
+                            this.selected = selected
+                        }
+                        .then(if (accentDisabled) Modifier.alpha(0.4f) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.size(30.dp).clip(CircleShape).background(dot),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
 
         SettingRow(
             title = stringResource(R.string.settings_dynamic_color),
             subtitle = stringResource(R.string.settings_dynamic_color_sub),
+            toggleChecked = prefs.useDynamicColor,
+            onToggleChange = viewModel::setDynamicColor,
             trailing = {
                 Switch(
                     checked = prefs.useDynamicColor,
-                    onCheckedChange = viewModel::setDynamicColor,
+                    onCheckedChange = null,
                 )
             },
         )
@@ -242,10 +564,13 @@ private fun GeneralSection(
             title = stringResource(R.string.settings_language),
             subtitle = languageLabel(prefs.languageTag),
             trailing = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LanguageChip("system", "System", prefs, viewModel)
-                    LanguageChip("en", "English", prefs, viewModel)
-                    LanguageChip("fa", "فارسی", prefs, viewModel)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    LanguageChip("system", stringResource(R.string.settings_lang_system), prefs, viewModel)
+                    LanguageChip("en", stringResource(R.string.settings_lang_en), prefs, viewModel)
+                    LanguageChip("fa", stringResource(R.string.settings_lang_fa), prefs, viewModel)
                 }
             },
         )
@@ -275,12 +600,18 @@ private fun GeneralSection(
             stringResource(R.string.settings_conflict_policy),
             style = MaterialTheme.typography.bodyMedium,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .padding(vertical = 6.dp)
+                .horizontalScroll(rememberScrollState()),
+        ) {
             ConflictPolicy.entries.forEach { policy ->
                 FilterChip(
                     selected = prefs.filenameConflictPolicy == policy,
                     onClick = { viewModel.setConflictPolicy(policy) },
                     label = { Text(conflictLabel(policy)) },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 )
             }
         }
@@ -310,15 +641,64 @@ private fun LanguageChip(
             }
         },
         label = { Text(label) },
+        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
     )
 }
 
 @Composable
-private fun DownloadsSection(prefs: UserPreferences, viewModel: SettingsViewModel) {
-    VertexCard {
-        SectionHeader(stringResource(R.string.settings_downloads))
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
+private fun DownloadsSection(
+    prefs: UserPreferences,
+    viewModel: SettingsViewModel,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val speedCommitted =
+        if (prefs.globalSpeedLimitBps == 0L) "" else (prefs.globalSpeedLimitBps / 1024).toString()
+    var speedText by remember(prefs.globalSpeedLimitBps) { mutableStateOf(speedCommitted) }
+    var speedError by remember { mutableStateOf(false) }
+    val dismissCommitted =
+        if (prefs.autoDismissNotificationSeconds == 0) "" else prefs.autoDismissNotificationSeconds.toString()
+    var dismissText by remember(prefs.autoDismissNotificationSeconds) { mutableStateOf(dismissCommitted) }
+    var dismissError by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    // Numeric fields commit on Done / focus loss only: a blank field restores
+    // the committed value instead of mapping to 0, and invalid input shows
+    // an inline error while the typed value is kept.
+    fun commitSpeed() {
+        if (speedText.isBlank()) {
+            speedText = speedCommitted
+            speedError = false
+            return
+        }
+        val parsed = speedText.toIntOrNull()
+        if (parsed == null || parsed < 0) {
+            speedError = true
+            return
+        }
+        speedError = false
+        viewModel.setGlobalSpeedLimit(parsed)
+        focusManager.clearFocus()
+    }
+    fun commitDismiss() {
+        if (dismissText.isBlank()) {
+            dismissText = dismissCommitted
+            dismissError = false
+            return
+        }
+        val parsed = dismissText.toIntOrNull()
+        if (parsed == null || parsed < 0) {
+            dismissError = true
+            return
+        }
+        dismissError = false
+        viewModel.setAutoDismissSeconds(parsed)
+        focusManager.clearFocus()
+    }
+    AccordionCard(
+        title = stringResource(R.string.settings_downloads),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
         Column {
             Text(
                 stringResource(R.string.settings_max_active, prefs.maxActiveDownloads),
@@ -361,36 +741,51 @@ private fun DownloadsSection(prefs: UserPreferences, viewModel: SettingsViewMode
             )
         }
 
-        var speedText by remember(prefs.globalSpeedLimitBps) {
-            mutableStateOf(
-                if (prefs.globalSpeedLimitBps == 0L) "" else (prefs.globalSpeedLimitBps / 1024).toString(),
-            )
-        }
         OutlinedTextField(
             value = speedText,
             onValueChange = {
                 speedText = it
-                it.toIntOrNull()?.let { kb -> viewModel.setGlobalSpeedLimit(kb) }
+                speedError = false
             },
             label = { Text(stringResource(R.string.settings_global_limit)) },
-            supportingText = { Text(stringResource(R.string.settings_global_limit_sub)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (speedError) R.string.settings_invalid_number
+                        else R.string.settings_global_limit_sub,
+                    ),
+                )
+            },
+            isError = speedError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commitSpeed() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused && speedText != speedCommitted) commitSpeed()
+                },
             singleLine = true,
         )
 
         SettingRow(
             title = stringResource(R.string.settings_auto_resume),
             subtitle = stringResource(R.string.settings_auto_resume_sub),
+            toggleChecked = prefs.autoResume,
+            onToggleChange = viewModel::setAutoResume,
             trailing = {
-                Switch(checked = prefs.autoResume, onCheckedChange = viewModel::setAutoResume)
+                Switch(checked = prefs.autoResume, onCheckedChange = null)
             },
         )
         SettingRow(
             title = stringResource(R.string.settings_auto_retry),
             subtitle = stringResource(R.string.settings_auto_retry_sub, prefs.defaultMaxRetries),
+            toggleChecked = prefs.autoRetry,
+            onToggleChange = viewModel::setAutoRetry,
             trailing = {
-                Switch(checked = prefs.autoRetry, onCheckedChange = viewModel::setAutoRetry)
+                Switch(checked = prefs.autoRetry, onCheckedChange = null)
             },
         )
         if (prefs.autoRetry) {
@@ -409,76 +804,99 @@ private fun DownloadsSection(prefs: UserPreferences, viewModel: SettingsViewMode
         }
         SettingRow(
             title = stringResource(R.string.settings_completed_notif),
+            toggleChecked = prefs.showCompletedNotification,
+            onToggleChange = viewModel::setShowCompleted,
             trailing = {
                 Switch(
                     checked = prefs.showCompletedNotification,
-                    onCheckedChange = viewModel::setShowCompleted,
+                    onCheckedChange = null,
                 )
             },
         )
         if (prefs.showCompletedNotification) {
-            var dismissText by remember(prefs.autoDismissNotificationSeconds) {
-                mutableStateOf(
-                    if (prefs.autoDismissNotificationSeconds == 0) "" else prefs.autoDismissNotificationSeconds.toString(),
-                )
-            }
             OutlinedTextField(
                 value = dismissText,
                 onValueChange = {
                     dismissText = it
-                    it.toIntOrNull()?.let(viewModel::setAutoDismissSeconds)
+                    dismissError = false
                 },
                 label = { Text(stringResource(R.string.settings_auto_dismiss)) },
-                supportingText = { Text(stringResource(R.string.settings_auto_dismiss_sub)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
+                supportingText = {
+                    Text(
+                        stringResource(
+                            if (dismissError) R.string.settings_invalid_number
+                            else R.string.settings_auto_dismiss_sub,
+                        ),
+                    )
+                },
+                isError = dismissError,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { commitDismiss() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged {
+                        if (!it.isFocused && dismissText != dismissCommitted) commitDismiss()
+                    },
                 singleLine = true,
             )
         }
         SettingRow(
             title = stringResource(R.string.settings_auto_remove_deleted),
             subtitle = stringResource(R.string.settings_auto_remove_deleted_sub),
+            toggleChecked = prefs.autoRemoveDeletedFiles,
+            onToggleChange = viewModel::setAutoRemoveDeletedFiles,
             trailing = {
                 Switch(
                     checked = prefs.autoRemoveDeletedFiles,
-                    onCheckedChange = viewModel::setAutoRemoveDeletedFiles,
+                    onCheckedChange = null,
                 )
             },
         )
         SettingRow(
             title = stringResource(R.string.settings_auto_remove_completed),
             subtitle = stringResource(R.string.settings_auto_remove_completed_sub),
+            toggleChecked = prefs.autoRemoveCompletedDownloads,
+            onToggleChange = viewModel::setAutoRemoveCompletedDownloads,
             trailing = {
                 Switch(
                     checked = prefs.autoRemoveCompletedDownloads,
-                    onCheckedChange = viewModel::setAutoRemoveCompletedDownloads,
+                    onCheckedChange = null,
                 )
             },
         )
         SettingRow(
             title = stringResource(R.string.settings_do_not_download_web_pages),
             subtitle = stringResource(R.string.settings_do_not_download_web_pages_sub),
+            toggleChecked = prefs.doNotDownloadWebPages,
+            onToggleChange = viewModel::setDoNotDownloadWebPages,
             trailing = {
                 Switch(
                     checked = prefs.doNotDownloadWebPages,
-                    onCheckedChange = viewModel::setDoNotDownloadWebPages,
+                    onCheckedChange = null,
                 )
             },
         )
         SettingRow(
             title = stringResource(R.string.settings_auto_extract_archives),
             subtitle = stringResource(R.string.settings_auto_extract_archives_sub),
+            toggleChecked = prefs.autoExtractArchives,
+            onToggleChange = viewModel::setAutoExtractArchives,
             trailing = {
-                Switch(checked = prefs.autoExtractArchives, onCheckedChange = viewModel::setAutoExtractArchives)
+                Switch(checked = prefs.autoExtractArchives, onCheckedChange = null)
             },
         )
         SettingRow(
             title = stringResource(R.string.settings_server_time),
             subtitle = stringResource(R.string.settings_server_time_sub),
+            toggleChecked = prefs.useServerTimeForFileCreation,
+            onToggleChange = viewModel::setUseServerTime,
             trailing = {
                 Switch(
                     checked = prefs.useServerTimeForFileCreation,
-                    onCheckedChange = viewModel::setUseServerTime,
+                    onCheckedChange = null,
                 )
             },
         )
@@ -486,9 +904,19 @@ private fun DownloadsSection(prefs: UserPreferences, viewModel: SettingsViewMode
 }
 
 @Composable
-private fun CookieSection(viewModel: SettingsViewModel, onPick: () -> Unit) {
-    VertexCard {
-        SectionHeader(stringResource(R.string.settings_cookies))
+private fun CookieSection(
+    viewModel: SettingsViewModel,
+    onPick: () -> Unit,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    var domain by remember { mutableStateOf("") }
+    var header by remember { mutableStateOf("") }
+    AccordionCard(
+        title = stringResource(R.string.settings_cookies),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
         Text(
             stringResource(R.string.settings_cookies_sub),
             style = MaterialTheme.typography.bodySmall,
@@ -498,10 +926,8 @@ private fun CookieSection(viewModel: SettingsViewModel, onPick: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onPick) { Text(stringResource(R.string.settings_import_cookies)) }
         }
-        var domain by remember { mutableStateOf("") }
-        var header by remember { mutableStateOf("") }
-        OutlinedTextField(domain, { domain = it }, label = { Text(stringResource(R.string.settings_cookie_domain)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(header, { header = it }, label = { Text(stringResource(R.string.settings_cookie_header)) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(domain, { domain = it }, label = { Text(stringResource(R.string.settings_cookie_domain)) }, textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(header, { header = it }, label = { Text(stringResource(R.string.settings_cookie_header)) }, textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr), modifier = Modifier.fillMaxWidth(), singleLine = true)
         TextButton(onClick = { viewModel.importCookieHeader(domain, header) }, enabled = domain.isNotBlank() && header.isNotBlank()) {
             Text(stringResource(R.string.settings_import_cookie_header))
         }
@@ -509,43 +935,271 @@ private fun CookieSection(viewModel: SettingsViewModel, onPick: () -> Unit) {
 }
 
 @Composable
-private fun SchedulerSection(prefs: UserPreferences, viewModel: SettingsViewModel) {
-    VertexCard {
-        SectionHeader(stringResource(R.string.settings_scheduler))
+private fun TorrentSection(
+    prefs: UserPreferences,
+    viewModel: SettingsViewModel,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val ratioCommitted =
+        if (prefs.seedRatioLimit > 0f) prefs.seedRatioLimit.toString() else ""
+    val timeCommitted =
+        if (prefs.seedTimeLimitMinutes > 0L) prefs.seedTimeLimitMinutes.toString() else ""
+    var ratioText by remember(prefs.seedRatioLimit) { mutableStateOf(ratioCommitted) }
+    var timeText by remember(prefs.seedTimeLimitMinutes) { mutableStateOf(timeCommitted) }
+    var seedError by remember { mutableStateOf(false) }
+    val uploadCommitted =
+        if (prefs.torrentUploadLimitBps > 0L) (prefs.torrentUploadLimitBps / 1024).toString() else ""
+    var uploadText by remember(prefs.torrentUploadLimitBps) { mutableStateOf(uploadCommitted) }
+    var uploadError by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    fun commitSeedLimits() {
+        val ratio = if (ratioText.isBlank()) prefs.seedRatioLimit else ratioText.toFloatOrNull()
+        val time = if (timeText.isBlank()) prefs.seedTimeLimitMinutes else timeText.toLongOrNull()
+        if (ratio == null || ratio < 0f || time == null || time < 0L) {
+            seedError = true
+            return
+        }
+        seedError = false
+        viewModel.setSeedRatioLimit(ratio)
+        viewModel.setSeedTimeLimitMinutes(time)
+        focusManager.clearFocus()
+    }
+    fun commitUploadLimit() {
+        val kbps = if (uploadText.isBlank()) prefs.torrentUploadLimitBps / 1024
+            else uploadText.toLongOrNull()
+        if (kbps == null || kbps < 0L) {
+            uploadError = true
+            return
+        }
+        uploadError = false
+        viewModel.setTorrentUploadLimitBps(kbps * 1024)
+        focusManager.clearFocus()
+    }
+    AccordionCard(
+        title = stringResource(R.string.settings_torrent),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
+        SettingRow(
+            title = stringResource(R.string.settings_seed_enabled),
+            subtitle = stringResource(R.string.settings_seed_enabled_sub),
+            toggleChecked = prefs.seedEnabled,
+            onToggleChange = viewModel::setSeedEnabled,
+            trailing = {
+                Switch(
+                    checked = prefs.seedEnabled,
+                    onCheckedChange = null,
+                )
+            },
+        )
+        SettingRow(
+            title = stringResource(R.string.settings_torrent_dht_enabled),
+            subtitle = stringResource(R.string.settings_torrent_dht_enabled_sub),
+            toggleChecked = prefs.torrentDhtEnabled,
+            onToggleChange = viewModel::setTorrentDhtEnabled,
+            trailing = {
+                Switch(
+                    checked = prefs.torrentDhtEnabled,
+                    onCheckedChange = null,
+                )
+            },
+        )
+        OutlinedTextField(
+            value = ratioText,
+            onValueChange = {
+                ratioText = it
+                seedError = false
+            },
+            label = { Text(stringResource(R.string.settings_seed_ratio_limit)) },
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (seedError) R.string.settings_invalid_number
+                        else R.string.settings_seed_ratio_hint,
+                    ),
+                )
+            },
+            isError = seedError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commitSeedLimits() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused &&
+                        (ratioText != ratioCommitted || timeText != timeCommitted)
+                    ) commitSeedLimits()
+                },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = timeText,
+            onValueChange = {
+                timeText = it
+                seedError = false
+            },
+            label = { Text(stringResource(R.string.settings_seed_time_limit)) },
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (seedError) R.string.settings_invalid_number
+                        else R.string.settings_seed_time_hint,
+                    ),
+                )
+            },
+            isError = seedError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commitSeedLimits() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused &&
+                        (ratioText != ratioCommitted || timeText != timeCommitted)
+                    ) commitSeedLimits()
+                },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = uploadText,
+            onValueChange = {
+                uploadText = it
+                uploadError = false
+            },
+            label = { Text(stringResource(R.string.settings_torrent_upload_limit)) },
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (uploadError) R.string.settings_invalid_number
+                        else R.string.settings_torrent_upload_limit_hint,
+                    ),
+                )
+            },
+            isError = uploadError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commitUploadLimit() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused && uploadText != uploadCommitted) commitUploadLimit()
+                },
+            singleLine = true,
+        )
+    }
+}
+
+@Composable
+private fun SchedulerSection(
+    prefs: UserPreferences,
+    viewModel: SettingsViewModel,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    var start by remember(prefs.scheduleStartMinutes) { mutableStateOf("%02d:%02d".format(prefs.scheduleStartMinutes / 60, prefs.scheduleStartMinutes % 60)) }
+    var end by remember(prefs.scheduleEndMinutes) { mutableStateOf("%02d:%02d".format(prefs.scheduleEndMinutes / 60, prefs.scheduleEndMinutes % 60)) }
+    var timeError by remember { mutableStateOf(false) }
+    AccordionCard(
+        title = stringResource(R.string.settings_scheduler),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
         Text(stringResource(R.string.settings_scheduler_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
-        var start by remember(prefs.scheduleStartMinutes) { mutableStateOf("%02d:%02d".format(prefs.scheduleStartMinutes / 60, prefs.scheduleStartMinutes % 60)) }
-        var end by remember(prefs.scheduleEndMinutes) { mutableStateOf("%02d:%02d".format(prefs.scheduleEndMinutes / 60, prefs.scheduleEndMinutes % 60)) }
         val selectedMask = prefs.scheduleDaysMask
-        val labels = listOf("M","T","W","T","F","S","S")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val labels = listOf(
+            stringResource(R.string.settings_weekday_mon),
+            stringResource(R.string.settings_weekday_tue),
+            stringResource(R.string.settings_weekday_wed),
+            stringResource(R.string.settings_weekday_thu),
+            stringResource(R.string.settings_weekday_fri),
+            stringResource(R.string.settings_weekday_sat),
+            stringResource(R.string.settings_weekday_sun),
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
             labels.forEachIndexed { index, label ->
                 val selected = (selectedMask and (1 shl index)) != 0
-                FilterChip(selected = selected, onClick = {
-                    val next = if (selected) selectedMask and (1 shl index).inv() else selectedMask or (1 shl index)
-                    val parseStart = parseTimeMinutes(start)
-                    val parseEnd = parseTimeMinutes(end)
-                    if (parseStart != null && parseEnd != null) viewModel.setSchedule(parseStart, parseEnd, next, prefs.scheduleWifiOnly)
-                }, label = { Text(label) })
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        val next = if (selected) selectedMask and (1 shl index).inv() else selectedMask or (1 shl index)
+                        val parseStart = parseTimeMinutes(start)
+                        val parseEnd = parseTimeMinutes(end)
+                        if (parseStart != null && parseEnd != null) {
+                            timeError = false
+                            viewModel.setSchedule(parseStart, parseEnd, next, prefs.scheduleWifiOnly)
+                        } else {
+                            timeError = true
+                        }
+                    },
+                    label = { Text(label) },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(start, { start = it }, label = { Text(stringResource(R.string.settings_schedule_start)) }, singleLine = true, modifier = Modifier.weight(1f))
-            OutlinedTextField(end, { end = it }, label = { Text(stringResource(R.string.settings_schedule_end)) }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(
+                start,
+                {
+                    start = it
+                    timeError = false
+                },
+                label = { Text(stringResource(R.string.settings_schedule_start)) },
+                isError = timeError,
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                end,
+                {
+                    end = it
+                    timeError = false
+                },
+                label = { Text(stringResource(R.string.settings_schedule_end)) },
+                isError = timeError,
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (timeError) {
+            Text(
+                stringResource(R.string.settings_invalid_time),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
         SettingRow(
             title = stringResource(R.string.settings_schedule_wifi),
             subtitle = stringResource(R.string.settings_schedule_wifi_sub),
-            trailing = { Switch(checked = prefs.scheduleWifiOnly, onCheckedChange = {
+            toggleChecked = prefs.scheduleWifiOnly,
+            onToggleChange = {
                 val parseStart = parseTimeMinutes(start) ?: prefs.scheduleStartMinutes
                 val parseEnd = parseTimeMinutes(end) ?: prefs.scheduleEndMinutes
                 viewModel.setSchedule(parseStart, parseEnd, prefs.scheduleDaysMask, it)
-            }) },
+            },
+            trailing = { Switch(checked = prefs.scheduleWifiOnly, onCheckedChange = null) },
         )
         Button(onClick = {
             val a = parseTimeMinutes(start)
             val b = parseTimeMinutes(end)
-            if (a != null && b != null) viewModel.setSchedule(a, b, prefs.scheduleDaysMask, prefs.scheduleWifiOnly)
+            if (a != null && b != null) {
+                timeError = false
+                viewModel.setSchedule(a, b, prefs.scheduleDaysMask, prefs.scheduleWifiOnly)
+            } else {
+                timeError = true
+            }
         }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_schedule_save)) }
     }
 }
@@ -559,11 +1213,17 @@ private fun parseTimeMinutes(value: String): Int? {
 }
 
 @Composable
-private fun NetworkSection(prefs: UserPreferences, viewModel: SettingsViewModel) {
-    VertexCard {
-        SectionHeader(stringResource(R.string.settings_network))
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
+private fun NetworkSection(
+    prefs: UserPreferences,
+    viewModel: SettingsViewModel,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    AccordionCard(
+        title = stringResource(R.string.settings_network),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
         NetworkPolicy.entries.forEach { policy ->
             SettingRow(
                 title = networkPolicyLabel(policy),
@@ -582,21 +1242,52 @@ private fun NetworkSection(prefs: UserPreferences, viewModel: SettingsViewModel)
 }
 
 @Composable
-private fun ProxySection(prefs: UserPreferences, viewModel: SettingsViewModel) {
+private fun ProxySection(
+    prefs: UserPreferences,
+    viewModel: SettingsViewModel,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
     val proxy = prefs.proxy
-    VertexCard {
-        SectionHeader(stringResource(R.string.settings_proxy))
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
+    var host by remember(proxy.host) { mutableStateOf(proxy.host) }
+    var port by remember(proxy.port) { mutableStateOf(proxy.port.toString()) }
+    var portError by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val portCommitted = proxy.port.toString()
+    fun commitPort() {
+        if (port.isBlank()) {
+            port = portCommitted
+            portError = false
+            return
+        }
+        val parsed = port.toIntOrNull()
+        if (parsed == null || parsed !in 1..65535) {
+            portError = true
+            return
+        }
+        portError = false
+        viewModel.setProxyPort(parsed)
+        focusManager.clearFocus()
+    }
+    var user by remember(proxy.username) { mutableStateOf(proxy.username.orEmpty()) }
+    var pass by remember(proxy.password) { mutableStateOf(proxy.password.orEmpty()) }
+    AccordionCard(
+        title = stringResource(R.string.settings_proxy),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(vertical = 6.dp),
+            modifier = Modifier
+                .padding(vertical = 6.dp)
+                .horizontalScroll(rememberScrollState()),
         ) {
             ProxyMode.entries.forEach { mode ->
                 FilterChip(
                     selected = proxy.mode == mode,
                     onClick = { viewModel.setProxyMode(mode) },
                     label = { Text(proxyModeLabel(mode)) },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 )
             }
         }
@@ -608,18 +1299,20 @@ private fun ProxySection(prefs: UserPreferences, viewModel: SettingsViewModel) {
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(vertical = 6.dp),
+                modifier = Modifier
+                    .padding(vertical = 6.dp)
+                    .horizontalScroll(rememberScrollState()),
             ) {
                 ProxyType.entries.forEach { type ->
                     FilterChip(
                         selected = proxy.type == type,
                         onClick = { viewModel.setProxyType(type) },
                         label = { Text(proxyTypeLabel(type)) },
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     )
                 }
             }
 
-            var host by remember(proxy.host) { mutableStateOf(proxy.host) }
             OutlinedTextField(
                 value = host,
                 onValueChange = {
@@ -628,24 +1321,37 @@ private fun ProxySection(prefs: UserPreferences, viewModel: SettingsViewModel) {
                 },
                 label = { Text(stringResource(R.string.settings_proxy_host)) },
                 supportingText = { Text(stringResource(R.string.settings_proxy_host_sub)) },
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )
 
-            var port by remember(proxy.port) { mutableStateOf(proxy.port.toString()) }
             OutlinedTextField(
                 value = port,
                 onValueChange = {
                     port = it
-                    it.toIntOrNull()?.let(viewModel::setProxyPort)
+                    portError = false
                 },
                 label = { Text(stringResource(R.string.settings_proxy_port)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
+                supportingText = {
+                    if (portError) {
+                        Text(stringResource(R.string.settings_invalid_number))
+                    }
+                },
+                isError = portError,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { commitPort() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged {
+                        if (!it.isFocused && port != portCommitted) commitPort()
+                    },
                 singleLine = true,
             )
 
-            var user by remember(proxy.username) { mutableStateOf(proxy.username.orEmpty()) }
             OutlinedTextField(
                 value = user,
                 onValueChange = { user = it },
@@ -654,7 +1360,6 @@ private fun ProxySection(prefs: UserPreferences, viewModel: SettingsViewModel) {
                 singleLine = true,
             )
 
-            var pass by remember(proxy.password) { mutableStateOf(proxy.password.orEmpty()) }
             OutlinedTextField(
                 value = pass,
                 onValueChange = { pass = it },
@@ -682,21 +1387,58 @@ private fun ProxySection(prefs: UserPreferences, viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun BatteryStorageSection(prefs: UserPreferences, viewModel: SettingsViewModel) {
-    VertexCard {
-        SectionHeader(stringResource(R.string.settings_battery))
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
+private fun BatteryStorageSection(
+    prefs: UserPreferences,
+    viewModel: SettingsViewModel,
+    cacheInfo: CacheInfo,
+    cacheSizeBytes: Long,
+    onChooseVolume: () -> Unit,
+    onClearCache: () -> Unit,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    var storageText by remember(prefs.minFreeStorageMb) {
+        mutableStateOf(prefs.minFreeStorageMb.toString())
+    }
+    var storageError by remember { mutableStateOf(false) }
+    val storageCommitted = prefs.minFreeStorageMb.toString()
+    val focusManager = LocalFocusManager.current
+    fun commitStorage() {
+        if (storageText.isBlank()) {
+            storageText = storageCommitted
+            storageError = false
+            return
+        }
+        val parsed = storageText.toLongOrNull()
+        if (parsed == null || parsed < 0L) {
+            storageError = true
+            return
+        }
+        storageError = false
+        viewModel.setMinFreeStorage(parsed)
+        focusManager.clearFocus()
+    }
+    val context = LocalContext.current
+    LaunchedEffect(expanded) {
+        if (expanded) viewModel.refreshCacheSize()
+    }
+    AccordionCard(
+        title = stringResource(R.string.settings_battery),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
         SettingRow(
             title = stringResource(R.string.settings_pause_low_battery),
             subtitle = stringResource(
                 R.string.settings_pause_low_battery_sub,
                 prefs.lowBatteryThresholdPercent,
             ),
+            toggleChecked = prefs.pauseOnLowBattery,
+            onToggleChange = viewModel::setPauseOnLowBattery,
             trailing = {
                 Switch(
                     checked = prefs.pauseOnLowBattery,
-                    onCheckedChange = viewModel::setPauseOnLowBattery,
+                    onCheckedChange = null,
                 )
             },
         )
@@ -719,28 +1461,107 @@ private fun BatteryStorageSection(prefs: UserPreferences, viewModel: SettingsVie
         SettingRow(
             title = stringResource(R.string.settings_only_charging),
             subtitle = stringResource(R.string.settings_only_charging_sub),
+            toggleChecked = prefs.downloadOnlyWhileCharging,
+            onToggleChange = viewModel::setOnlyWhileCharging,
             trailing = {
                 Switch(
                     checked = prefs.downloadOnlyWhileCharging,
-                    onCheckedChange = viewModel::setOnlyWhileCharging,
+                    onCheckedChange = null,
                 )
             },
         )
 
-        var storageText by remember(prefs.minFreeStorageMb) {
-            mutableStateOf(prefs.minFreeStorageMb.toString())
-        }
         OutlinedTextField(
             value = storageText,
             onValueChange = {
                 storageText = it
-                it.toLongOrNull()?.let { mb -> viewModel.setMinFreeStorage(mb) }
+                storageError = false
             },
             label = { Text(stringResource(R.string.settings_min_free_storage)) },
-            supportingText = { Text(stringResource(R.string.settings_min_free_storage_sub)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (storageError) R.string.settings_invalid_number
+                        else R.string.settings_min_free_storage_sub,
+                    ),
+                )
+            },
+            isError = storageError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commitStorage() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused && storageText != storageCommitted) commitStorage()
+                },
             singleLine = true,
+        )
+
+        Text(
+            stringResource(R.string.settings_cache_location),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            stringResource(R.string.settings_cache_location_sub),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SettingRow(
+            title = cacheInfo.rootPath,
+            subtitle = stringResource(
+                R.string.settings_cache_free,
+                Formatter.formatShortFileSize(context, cacheInfo.rootFreeBytes),
+            ),
+        )
+        if (cacheInfo.mode == CacheLocationMode.CUSTOM && !cacheInfo.customUsable) {
+            Text(
+                stringResource(R.string.settings_cache_invalid),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            CacheLocationMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = cacheInfo.mode == mode,
+                    onClick = {
+                        if (mode == CacheLocationMode.CUSTOM) onChooseVolume()
+                        else viewModel.setCacheLocation(mode)
+                    },
+                    label = { Text(cacheModeLabel(mode)) },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                )
+            }
+        }
+        if (cacheInfo.mode == CacheLocationMode.CUSTOM) {
+            SettingRow(
+                title = cacheInfo.customPath
+                    ?: stringResource(R.string.settings_cache_no_volume),
+                subtitle = stringResource(R.string.settings_cache_custom_sub),
+                trailing = {
+                    TextButton(onClick = onChooseVolume) {
+                        Text(stringResource(R.string.settings_cache_choose_volume))
+                    }
+                },
+            )
+        }
+        SettingRow(
+            title = stringResource(
+                R.string.settings_cache_size,
+                Formatter.formatShortFileSize(context, cacheSizeBytes),
+            ),
+            subtitle = stringResource(R.string.settings_cache_size_sub),
+            trailing = {
+                Button(onClick = onClearCache) {
+                    Text(stringResource(R.string.settings_cache_clear))
+                }
+            },
         )
     }
 }
@@ -751,18 +1572,23 @@ private fun PrivacySection(
     viewModel: SettingsViewModel,
     onClearHistory: () -> Unit,
     onSetPin: () -> Unit,
+    expanded: Boolean,
+    onToggle: () -> Unit,
 ) {
-    VertexCard {
-        SectionHeader(stringResource(R.string.settings_privacy))
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
+    AccordionCard(
+        title = stringResource(R.string.settings_privacy),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
         SettingRow(
             title = stringResource(R.string.settings_clipboard),
             subtitle = stringResource(R.string.settings_clipboard_sub),
+            toggleChecked = prefs.clipboardSuggestionEnabled,
+            onToggleChange = viewModel::setClipboardSuggestion,
             trailing = {
                 Switch(
                     checked = prefs.clipboardSuggestionEnabled,
-                    onCheckedChange = viewModel::setClipboardSuggestion,
+                    onCheckedChange = null,
                 )
             },
         )
@@ -786,8 +1612,10 @@ private fun PrivacySection(
                 SettingRow(
                     title = stringResource(R.string.settings_biometric),
                     subtitle = stringResource(R.string.settings_biometric_sub),
+                    toggleChecked = prefs.appLockBiometric,
+                    onToggleChange = viewModel::setAppLockBiometric,
                     trailing = {
-                        Switch(checked = prefs.appLockBiometric, onCheckedChange = viewModel::setAppLockBiometric)
+                        Switch(checked = prefs.appLockBiometric, onCheckedChange = null)
                     },
                 )
             }
@@ -884,12 +1712,55 @@ private fun PinSetupDialog(
 }
 
 @Composable
-private fun AdvancedSection(prefs: UserPreferences, viewModel: SettingsViewModel) {
-    VertexCard {
-        SectionHeader(stringResource(R.string.settings_advanced))
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-
-        var userAgent by remember(prefs.userAgent) { mutableStateOf(prefs.userAgent) }
+private fun AdvancedSection(
+    prefs: UserPreferences,
+    viewModel: SettingsViewModel,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    var userAgent by remember(prefs.userAgent) { mutableStateOf(prefs.userAgent) }
+    var connectTimeout by remember(prefs.connectTimeoutSeconds) {
+        mutableStateOf(prefs.connectTimeoutSeconds.toString())
+    }
+    var connectError by remember { mutableStateOf(false) }
+    val connectCommitted = prefs.connectTimeoutSeconds.toString()
+    var readTimeout by remember(prefs.readTimeoutSeconds) {
+        mutableStateOf(prefs.readTimeoutSeconds.toString())
+    }
+    var readError by remember { mutableStateOf(false) }
+    val readCommitted = prefs.readTimeoutSeconds.toString()
+    var bufferKb by remember(prefs.bufferSizeKb) {
+        mutableStateOf(prefs.bufferSizeKb.toString())
+    }
+    var bufferError by remember { mutableStateOf(false) }
+    val bufferCommitted = prefs.bufferSizeKb.toString()
+    val focusManager = LocalFocusManager.current
+    fun commitInt(
+        text: String,
+        committed: String,
+        setError: (Boolean) -> Unit,
+        onValid: (Int) -> Unit,
+        reset: (String) -> Unit,
+    ) {
+        if (text.isBlank()) {
+            reset(committed)
+            setError(false)
+            return
+        }
+        val parsed = text.toIntOrNull()
+        if (parsed == null || parsed < 0) {
+            setError(true)
+            return
+        }
+        setError(false)
+        onValid(parsed)
+        focusManager.clearFocus()
+    }
+    AccordionCard(
+        title = stringResource(R.string.settings_advanced),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
         OutlinedTextField(
             value = userAgent,
             onValueChange = {
@@ -901,63 +1772,244 @@ private fun AdvancedSection(prefs: UserPreferences, viewModel: SettingsViewModel
             singleLine = true,
         )
 
-        var connectTimeout by remember(prefs.connectTimeoutSeconds) {
-            mutableStateOf(prefs.connectTimeoutSeconds.toString())
-        }
         OutlinedTextField(
             value = connectTimeout,
             onValueChange = {
                 connectTimeout = it
-                it.toIntOrNull()?.let(viewModel::setConnectTimeout)
+                connectError = false
             },
             label = { Text(stringResource(R.string.settings_connect_timeout)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
+            supportingText = {
+                if (connectError) Text(stringResource(R.string.settings_invalid_number))
+            },
+            isError = connectError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = {
+                commitInt(
+                    connectTimeout,
+                    connectCommitted,
+                    { connectError = it },
+                    viewModel::setConnectTimeout,
+                ) { connectTimeout = it }
+            }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused && connectTimeout != connectCommitted) {
+                        commitInt(
+                            connectTimeout,
+                            connectCommitted,
+                            { connectError = it },
+                            viewModel::setConnectTimeout,
+                        ) { connectTimeout = it }
+                    }
+                },
             singleLine = true,
         )
 
-        var readTimeout by remember(prefs.readTimeoutSeconds) {
-            mutableStateOf(prefs.readTimeoutSeconds.toString())
-        }
         OutlinedTextField(
             value = readTimeout,
             onValueChange = {
                 readTimeout = it
-                it.toIntOrNull()?.let(viewModel::setReadTimeout)
+                readError = false
             },
             label = { Text(stringResource(R.string.settings_read_timeout)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
+            supportingText = {
+                if (readError) Text(stringResource(R.string.settings_invalid_number))
+            },
+            isError = readError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = {
+                commitInt(
+                    readTimeout,
+                    readCommitted,
+                    { readError = it },
+                    viewModel::setReadTimeout,
+                ) { readTimeout = it }
+            }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused && readTimeout != readCommitted) {
+                        commitInt(
+                            readTimeout,
+                            readCommitted,
+                            { readError = it },
+                            viewModel::setReadTimeout,
+                        ) { readTimeout = it }
+                    }
+                },
             singleLine = true,
         )
 
-        var bufferKb by remember(prefs.bufferSizeKb) {
-            mutableStateOf(prefs.bufferSizeKb.toString())
-        }
         OutlinedTextField(
             value = bufferKb,
             onValueChange = {
                 bufferKb = it
-                it.toIntOrNull()?.let(viewModel::setBufferSize)
+                bufferError = false
             },
             label = { Text(stringResource(R.string.settings_buffer)) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
+            supportingText = {
+                if (bufferError) Text(stringResource(R.string.settings_invalid_number))
+            },
+            isError = bufferError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = {
+                commitInt(
+                    bufferKb,
+                    bufferCommitted,
+                    { bufferError = it },
+                    viewModel::setBufferSize,
+                ) { bufferKb = it }
+            }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused && bufferKb != bufferCommitted) {
+                        commitInt(
+                            bufferKb,
+                            bufferCommitted,
+                            { bufferError = it },
+                            viewModel::setBufferSize,
+                        ) { bufferKb = it }
+                    }
+                },
             singleLine = true,
         )
 
         SettingRow(
             title = stringResource(R.string.settings_reduce_motion),
             subtitle = stringResource(R.string.settings_reduce_motion_sub),
+            toggleChecked = prefs.reduceMotion,
+            onToggleChange = viewModel::setReduceMotion,
             trailing = {
                 Switch(
                     checked = prefs.reduceMotion,
-                    onCheckedChange = viewModel::setReduceMotion,
+                    onCheckedChange = null,
                 )
             },
         )
     }
 }
+
+/**
+ * 10th section (11th with the torrent section): manual update check.
+ * No text fields here, so the accordion hoist rule is trivially met.
+ * Shares the [AppUpdateController] state machine with the launch dialog —
+ * a download started here is visible (and cancellable) there and vice
+ * versa.
+ */
+@Composable
+private fun UpdateSection(
+    state: AppUpdateController.State,
+    controller: AppUpdateController,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    AccordionCard(
+        title = stringResource(R.string.settings_update),
+        expanded = expanded,
+        onToggle = onToggle,
+    ) {
+        Text(
+            stringResource(
+                R.string.settings_update_current,
+                controller.currentVersion,
+                controller.currentVersionCode,
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        when (state) {
+            AppUpdateController.State.Idle -> {
+                Button(onClick = { controller.check() }) {
+                    Text(stringResource(R.string.settings_update_check))
+                }
+            }
+            AppUpdateController.State.Checking -> {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    stringResource(R.string.settings_update_checking),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            AppUpdateController.State.UpToDate -> {
+                Text(
+                    stringResource(R.string.settings_update_up_to_date),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = { controller.check() }) {
+                    Text(stringResource(R.string.settings_update_check))
+                }
+            }
+            is AppUpdateController.State.Available -> {
+                Text(
+                    stringResource(R.string.settings_update_available, state.info.version),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = { controller.download(state.info) }) {
+                    Text(stringResource(R.string.settings_update_download))
+                }
+            }
+            is AppUpdateController.State.Downloading -> {
+                val fraction = if (state.total > 0) {
+                    (state.downloaded.toFloat() / state.total).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                LinearProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    stringResource(R.string.settings_update_downloading, (fraction * 100).toInt()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { controller.cancelDownload() }) {
+                    Text(stringResource(R.string.settings_update_cancel))
+                }
+            }
+            is AppUpdateController.State.Downloaded -> {
+                Text(
+                    stringResource(R.string.settings_update_downloaded),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = { controller.install(state.file) }) {
+                    Text(stringResource(R.string.settings_update_install))
+                }
+            }
+            is AppUpdateController.State.Failed -> {
+                Text(
+                    stringResource(R.string.settings_update_failed, state.message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = { controller.check() }) {
+                    Text(stringResource(R.string.settings_update_check))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun cacheModeLabel(mode: CacheLocationMode): String = stringResource(
+    when (mode) {
+        CacheLocationMode.INTERNAL -> R.string.settings_cache_internal
+        CacheLocationMode.EXTERNAL -> R.string.settings_cache_external
+        CacheLocationMode.CUSTOM -> R.string.settings_cache_custom
+    },
+)
 
 @Composable
 private fun themeLabel(mode: ThemeModePref): String = stringResource(
@@ -966,6 +2018,18 @@ private fun themeLabel(mode: ThemeModePref): String = stringResource(
         ThemeModePref.LIGHT -> R.string.settings_theme_light
         ThemeModePref.DARK -> R.string.settings_theme_dark
         ThemeModePref.OLED -> R.string.settings_theme_oled
+    },
+)
+
+@Composable
+private fun accentLabel(accent: AtelierAccent): String = stringResource(
+    when (accent) {
+        AtelierAccent.ORANGE -> R.string.settings_accent_orange
+        AtelierAccent.BLUE -> R.string.settings_accent_blue
+        AtelierAccent.GREEN -> R.string.settings_accent_green
+        AtelierAccent.VIOLET -> R.string.settings_accent_violet
+        AtelierAccent.ROSE -> R.string.settings_accent_rose
+        AtelierAccent.TEAL -> R.string.settings_accent_teal
     },
 )
 

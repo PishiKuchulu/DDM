@@ -8,6 +8,7 @@ import com.vertex.dm.core.data.repository.CompletedFile
 import com.vertex.dm.core.data.repository.FileRepository
 import com.vertex.dm.core.data.repository.StorageSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,7 +29,6 @@ enum class FilesFilter(val id: String) {
     ARCHIVE("archive"),
     APK("apk"),
     OTHER("other"),
-    INCOMPLETE("incomplete"),
 }
 
 enum class FilesSort(val id: String) { NAME("name"), DATE("date"), SIZE("size"), TYPE("type") }
@@ -54,8 +54,8 @@ data class FilesUiState(
 
 sealed interface FilesEvent {
     data class Deleted(val count: Int) : FilesEvent
-    data object ShareRequested : FilesEvent
     data class ShareFile(val file: CompletedFile) : FilesEvent
+    data class Error(val messageRes: Int) : FilesEvent
 }
 
 @HiltViewModel
@@ -98,10 +98,8 @@ class FilesViewModel @Inject constructor(
         },
     ) { (sortTriple, descending), (files, mode, sel), summary, (incomplete, free) ->
         val (f, query, sortKey) = sortTriple
-        val filtered = when (f) {
-            FilesFilter.INCOMPLETE -> emptyList() // handled via incompleteCount + downloads tab
-            else -> categoryFor(f)?.let { cat -> files.filter { it.category == cat } } ?: files
-        }.filter {
+        val filtered = (categoryFor(f)?.let { cat -> files.filter { it.category == cat } } ?: files)
+            .filter {
             query.isBlank() || it.fileName.contains(query, ignoreCase = true)
         }.let { list ->
             when (sortKey) {
@@ -130,9 +128,28 @@ class FilesViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             while (true) {
-                freeBytes.value = storageManager.freeBytesAtPrivateDir()
+                try {
+                    freeBytes.value = storageManager.freeBytesAtPrivateDir()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    eventsInternal.emit(
+                        FilesEvent.Error(com.vertex.dm.core.common.R.string.error_unknown),
+                    )
+                }
                 kotlinx.coroutines.delay(5_000)
             }
+        }
+    }
+
+    /** Runs a file action, surfacing failures as an error event instead of killing the coroutine. */
+    private fun launchCatching(block: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            eventsInternal.emit(
+                FilesEvent.Error(com.vertex.dm.core.common.R.string.error_unknown),
+            )
         }
     }
 
@@ -172,7 +189,7 @@ class FilesViewModel @Inject constructor(
     }
 
     fun deleteSelected() {
-        viewModelScope.launch {
+        launchCatching {
             val targets = uiState.value.files.filter { it.downloadId in selection.value }
             var deleted = 0
             targets.forEach { if (fileRepository.deleteFile(it)) deleted++ }
@@ -181,15 +198,25 @@ class FilesViewModel @Inject constructor(
         }
     }
 
+    /** Single-file delete, called only after the UI confirmation dialog. */
+    fun deleteFile(file: CompletedFile) {
+        launchCatching {
+            if (fileRepository.deleteFile(file)) {
+                selection.value = selection.value - file.downloadId
+                eventsInternal.emit(FilesEvent.Deleted(1))
+            } else {
+                eventsInternal.emit(
+                    FilesEvent.Error(com.vertex.dm.core.common.R.string.error_unknown),
+                )
+            }
+        }
+    }
+
     fun share(file: CompletedFile) {
-        viewModelScope.launch { eventsInternal.emit(FilesEvent.ShareFile(file)) }
+        launchCatching { eventsInternal.emit(FilesEvent.ShareFile(file)) }
     }
 
     fun markOpened(file: CompletedFile) {
-        viewModelScope.launch { fileRepository.markOpened(file.downloadId) }
-    }
-
-    fun toggleFavorite(file: CompletedFile) {
-        viewModelScope.launch { fileRepository.setFavorite(file.downloadId, !file.favorite) }
+        launchCatching { fileRepository.markOpened(file.downloadId) }
     }
 }

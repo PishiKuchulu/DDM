@@ -41,6 +41,11 @@ class AddTorrentFoundationUseCase @Inject constructor(
         }
     }
 
+    /**
+     * Imports a magnet URI as a torrent download. Called by the Add flow
+     * for single `magnet:` URLs; bulk adds still route magnets through
+     * [AddDownloadUseCase].
+     */
     suspend fun importMagnet(
         magnetUri: String,
         saveLocationTreeUri: String? = null,

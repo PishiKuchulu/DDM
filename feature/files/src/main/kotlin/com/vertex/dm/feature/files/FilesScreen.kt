@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
@@ -81,12 +83,17 @@ fun FilesScreen(
     val context = LocalContext.current
     val openErrorMsg = stringResource(CommonR.string.error_unknown)
     val showError: () -> Unit = { scope.launch { snackbar.showSnackbar(openErrorMsg) } }
+    var showBulkDeleteDialog by remember { mutableStateOf(false) }
+    var filePendingDelete by remember { mutableStateOf<CompletedFile?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is FilesEvent.Deleted ->
                     snackbar.showSnackbar(context.getString(R.string.files_deleted, event.count))
+
+                is FilesEvent.Error ->
+                    snackbar.showSnackbar(context.getString(event.messageRes))
 
                 is FilesEvent.ShareFile -> {
                     runCatching {
@@ -101,8 +108,6 @@ fun FilesScreen(
                         )
                     }.onFailure { showError() }
                 }
-
-                FilesEvent.ShareRequested -> Unit
             }
         }
     }
@@ -113,7 +118,7 @@ fun FilesScreen(
                 title = { Text(stringResource(R.string.files_title)) },
                 actions = {
                     if (state.isSelecting) {
-                        IconButton(onClick = viewModel::deleteSelected) {
+                        IconButton(onClick = { showBulkDeleteDialog = true }) {
                             Icon(
                                 Icons.Outlined.Delete,
                                 contentDescription = stringResource(CommonR.string.action_delete),
@@ -151,7 +156,8 @@ fun FilesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .imePadding(),
         ) {
             SearchField(state.search, viewModel::setSearch)
             CategoryFilterChips(
@@ -166,6 +172,17 @@ fun FilesScreen(
                 fileCount = state.storageSummary.fileCount,
                 freeBytes = state.freeBytes,
             )
+            if (state.incompleteCount > 0) {
+                Text(
+                    text = stringResource(
+                        R.string.files_incomplete_count,
+                        state.incompleteCount,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+            }
 
             if (state.isSelecting) {
                 Row(
@@ -186,10 +203,10 @@ fun FilesScreen(
             }
 
             when {
-                state.isEmpty && state.filter == FilesFilter.INCOMPLETE -> EmptyState(
-                    title = stringResource(R.string.files_no_incomplete),
-                    message = stringResource(R.string.files_no_incomplete_msg),
-                )
+                state.loading -> androidx.compose.foundation.layout.Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) { androidx.compose.material3.CircularProgressIndicator() }
 
                 state.isEmpty -> EmptyState(
                     title = stringResource(R.string.files_empty),
@@ -218,9 +235,7 @@ fun FilesScreen(
                             },
                             onLongClick = { viewModel.toggleSelection(file.downloadId) },
                             onShare = { viewModel.share(file) },
-                            onDelete = {
-                                viewModel.toggleSelection(file.downloadId)
-                            },
+                            onDelete = { filePendingDelete = file },
                         )
                     }
                 }
@@ -251,6 +266,53 @@ fun FilesScreen(
             }
         }
     }
+
+    if (showBulkDeleteDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showBulkDeleteDialog = false },
+            title = { Text(stringResource(R.string.files_delete_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.files_delete_confirm_msg,
+                        state.selection.size,
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBulkDeleteDialog = false
+                    viewModel.deleteSelected()
+                }) { Text(stringResource(CommonR.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteDialog = false }) {
+                    Text(stringResource(CommonR.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    filePendingDelete?.let { file ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { filePendingDelete = null },
+            title = { Text(stringResource(R.string.files_delete_single_title)) },
+            text = {
+                Text(stringResource(R.string.files_delete_single_msg, file.fileName))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    filePendingDelete = null
+                    viewModel.deleteFile(file)
+                }) { Text(stringResource(CommonR.string.action_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { filePendingDelete = null }) {
+                    Text(stringResource(CommonR.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 private fun openFile(context: android.content.Context, file: CompletedFile, onError: () -> Unit) {
@@ -259,7 +321,8 @@ private fun openFile(context: android.content.Context, file: CompletedFile, onEr
     // asking a viewer to open a directory as a file.
     val isDir = runCatching {
         val parsed = android.net.Uri.parse(file.filePath)
-        parsed.scheme == "file" && File(parsed.path!!).isDirectory
+        val path = parsed.path
+        parsed.scheme == "file" && path != null && File(path).isDirectory
     }.getOrDefault(false)
     runCatching {
         context.startActivity(
@@ -298,6 +361,16 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         placeholder = { Text(stringResource(R.string.files_search)) },
         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+        trailingIcon = if (value.isNotEmpty()) {
+            {
+                IconButton(onClick = { onChange("") }) {
+                    Icon(
+                        Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.files_clear_search),
+                    )
+                }
+            }
+        } else null,
         singleLine = true,
         shape = MaterialTheme.shapes.extraLarge,
     )
@@ -415,6 +488,13 @@ private fun FileRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        IconButton(onClick = onDelete) {
+            Icon(
+                Icons.Outlined.Delete,
+                contentDescription = stringResource(CommonR.string.action_delete),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -472,7 +552,6 @@ private fun filterLabel(filter: FilesFilter): String = stringResource(
         FilesFilter.ARCHIVE -> CommonR.string.category_archive
         FilesFilter.APK -> CommonR.string.category_apk
         FilesFilter.OTHER -> CommonR.string.category_other
-        FilesFilter.INCOMPLETE -> R.string.files_filter_incomplete
     },
 )
 

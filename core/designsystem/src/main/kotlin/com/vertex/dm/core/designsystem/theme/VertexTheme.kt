@@ -2,6 +2,7 @@ package com.vertex.dm.core.designsystem.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -13,12 +14,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.vertex.dm.core.common.AtelierAccent
 
 @Immutable
 data class VertexExtraColors(
@@ -34,57 +37,67 @@ data class VertexExtraColors(
     val categoryArchive: Color = CategoryArchive,
     val categoryApk: Color = CategoryApk,
     val categoryOther: Color = CategoryOther,
-)
+    // Atelier gradient/glass tokens (Anvex AtelierExtras). No DDM surface
+    // draws a chat bubble, so the user-bubble pair was not ported.
+    val accentStart: Color = AtelierAccentStartLight,
+    val accentEnd: Color = AtelierAccentEndLight,
+    val canvasTop: Color = AtelierCanvasTopLight,
+    val canvasBottom: Color = AtelierCanvasBottomLight,
+    val glass: Color = AtelierGlassLight,
+    val glassBorder: Color = AtelierGlassBorderLight,
+) {
+    val accentBrush: Brush get() = Brush.linearGradient(listOf(accentStart, accentEnd))
+}
 
 val LocalVertexExtraColors = staticCompositionLocalOf {
-    VertexExtraColors(VertexSurfaceVariantLight, StatusActive, StatusPausedColor, StatusFailedColor, StatusCompletedColor)
+    VertexExtraColors(AtelierSurfaceVariantLight, StatusActive, StatusPausedColor, StatusFailedColor, StatusCompletedColor)
 }
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK, OLED }
 
 private val LightColors = lightColorScheme(
-    primary = VertexPrimaryLight, onPrimary = VertexOnPrimaryLight,
-    primaryContainer = VertexPrimaryContainerLight, onPrimaryContainer = VertexOnPrimaryContainerLight,
-    secondary = VertexSecondaryLight, onSecondary = VertexOnSecondaryLight,
-    secondaryContainer = VertexSecondaryContainerLight, onSecondaryContainer = VertexOnSecondaryContainerLight,
-    tertiary = VertexTertiaryLight, onTertiary = VertexOnTertiaryLight,
-    tertiaryContainer = VertexTertiaryContainerLight, onTertiaryContainer = VertexOnTertiaryContainerLight,
-    error = VertexErrorLight, onError = VertexOnErrorLight,
-    errorContainer = VertexErrorContainerLight, onErrorContainer = VertexOnErrorContainerLight,
-    background = VertexBackgroundLight, onBackground = VertexOnBackgroundLight,
-    surface = VertexSurfaceLight, onSurface = VertexOnSurfaceLight,
-    surfaceVariant = VertexSurfaceVariantLight, onSurfaceVariant = VertexOnSurfaceVariantLight,
-    outline = VertexOutlineLight, outlineVariant = VertexOutlineLight.copy(alpha = 0.38f),
+    primary = AtelierPrimaryLight, onPrimary = AtelierOnPrimaryLight,
+    primaryContainer = AtelierPrimaryContainerLight, onPrimaryContainer = AtelierOnPrimaryContainerLight,
+    secondary = AtelierSecondaryLight, onSecondary = AtelierOnSecondaryLight,
+    secondaryContainer = AtelierSecondaryContainerLight, onSecondaryContainer = AtelierOnSecondaryContainerLight,
+    tertiary = AtelierTertiaryLight, onTertiary = AtelierOnTertiaryLight,
+    tertiaryContainer = AtelierTertiaryContainerLight, onTertiaryContainer = AtelierOnTertiaryContainerLight,
+    error = AtelierErrorLight, onError = AtelierOnErrorLight,
+    errorContainer = AtelierErrorContainerLight, onErrorContainer = AtelierOnErrorContainerLight,
+    background = AtelierBackgroundLight, onBackground = AtelierOnBackgroundLight,
+    surface = AtelierSurfaceLight, onSurface = AtelierOnSurfaceLight,
+    surfaceVariant = AtelierSurfaceVariantLight, onSurfaceVariant = AtelierOnSurfaceVariantLight,
+    outline = AtelierOutlineLight, outlineVariant = AtelierOutlineVariantLight,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = VertexPrimaryDark, onPrimary = VertexOnPrimaryDark,
-    primaryContainer = VertexPrimaryContainerDark, onPrimaryContainer = VertexOnPrimaryContainerDark,
-    secondary = VertexSecondaryDark, onSecondary = VertexOnSecondaryDark,
-    secondaryContainer = VertexSecondaryContainerDark, onSecondaryContainer = VertexOnSecondaryContainerDark,
-    tertiary = VertexTertiaryDark, onTertiary = VertexOnTertiaryDark,
-    tertiaryContainer = VertexTertiaryContainerDark, onTertiaryContainer = VertexOnTertiaryContainerDark,
-    error = VertexErrorDark, onError = VertexOnErrorDark,
-    errorContainer = VertexErrorContainerDark, onErrorContainer = VertexOnErrorContainerDark,
-    background = VertexBackgroundDark, onBackground = VertexOnBackgroundDark,
-    surface = VertexSurfaceDark, onSurface = VertexOnSurfaceDark,
-    surfaceVariant = VertexSurfaceVariantDark, onSurfaceVariant = VertexOnSurfaceVariantDark,
-    outline = VertexOutlineDark, outlineVariant = VertexOutlineDark.copy(alpha = 0.42f),
+    primary = AtelierPrimaryDark, onPrimary = AtelierOnPrimaryDark,
+    primaryContainer = AtelierPrimaryContainerDark, onPrimaryContainer = AtelierOnPrimaryContainerDark,
+    secondary = AtelierSecondaryDark, onSecondary = AtelierOnSecondaryDark,
+    secondaryContainer = AtelierSecondaryContainerDark, onSecondaryContainer = AtelierOnSecondaryContainerDark,
+    tertiary = AtelierTertiaryDark, onTertiary = AtelierOnTertiaryDark,
+    tertiaryContainer = AtelierTertiaryContainerDark, onTertiaryContainer = AtelierOnTertiaryContainerDark,
+    error = AtelierErrorDark, onError = AtelierOnErrorDark,
+    errorContainer = AtelierErrorContainerDark, onErrorContainer = AtelierOnErrorContainerDark,
+    background = AtelierBackgroundDark, onBackground = AtelierOnBackgroundDark,
+    surface = AtelierSurfaceDark, onSurface = AtelierOnSurfaceDark,
+    surfaceVariant = AtelierSurfaceVariantDark, onSurfaceVariant = AtelierOnSurfaceVariantDark,
+    outline = AtelierOutlineDark, outlineVariant = AtelierOutlineVariantDark,
 )
 
 private val OledColors = DarkColors.copy(
     background = OledBackground, surface = OledSurface, surfaceVariant = OledSurfaceVariant,
-    onSurface = VertexOnSurfaceDark, onBackground = VertexOnBackgroundDark,
+    onSurface = AtelierOnSurfaceDark, onBackground = AtelierOnBackgroundDark,
     onSurfaceVariant = OledOnSurfaceVariant, outlineVariant = Color(0xFF262626),
 )
 
-private val VertexShapes = Shapes(
-    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-    small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+internal val AtelierShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp),
 )
 
 @Composable
@@ -95,7 +108,7 @@ private fun resolvedDark(mode: ThemeMode): Boolean = when (mode) {
 }
 
 @Composable
-private fun scheme(mode: ThemeMode, useDynamicColor: Boolean): androidx.compose.material3.ColorScheme {
+private fun baseScheme(mode: ThemeMode, useDynamicColor: Boolean): androidx.compose.material3.ColorScheme {
     val context = LocalContext.current
     val dark = resolvedDark(mode)
     return when {
@@ -110,12 +123,53 @@ private fun scheme(mode: ThemeMode, useDynamicColor: Boolean): androidx.compose.
 @Composable
 fun VertexTheme(
     mode: ThemeMode = ThemeMode.SYSTEM,
-    useDynamicColor: Boolean = false,
+    useDynamicColor: Boolean = true,
     reduceMotion: Boolean = false,
+    accent: AtelierAccent = AtelierAccent.ORANGE,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = scheme(mode, useDynamicColor)
     val dark = resolvedDark(mode)
+    val base = baseScheme(mode, useDynamicColor)
+    // Atelier accent selection (Anvex): only the accent family moves; the
+    // Paper/Ink tokens stay constant. Dynamic color replaces the designed
+    // palette wholesale, so no accent applies there. ORANGE keeps the
+    // scheme's designed onPrimary (#2A1503 dark); the luminance rule runs
+    // only for the other five presets.
+    val preset = AtelierAccentPresets[accent]
+    val applyAccent = !useDynamicColor && accent != AtelierAccent.ORANGE && preset != null
+    val colorScheme = if (applyAccent && preset != null) {
+        val accentPrimary = if (dark) preset.primaryDark else preset.primaryLight
+        base.copy(primary = accentPrimary, onPrimary = onPrimaryForAccent(accentPrimary))
+    } else {
+        base
+    }
+    val extras = if (useDynamicColor) {
+        VertexExtraColors(
+            elevatedSurface = colorScheme.surfaceVariant.copy(alpha = 0.42f),
+            statusActive = StatusActive, statusPaused = StatusPausedColor,
+            statusFailed = StatusFailedColor, statusCompleted = StatusCompletedColor,
+            accentStart = colorScheme.primary, accentEnd = colorScheme.tertiary,
+            canvasTop = colorScheme.background, canvasBottom = colorScheme.background,
+            glass = colorScheme.surfaceVariant, glassBorder = colorScheme.outlineVariant,
+        )
+    } else {
+        val oled = mode == ThemeMode.OLED
+        VertexExtraColors(
+            elevatedSurface = if (oled) OledSurfaceElevated else colorScheme.surfaceVariant.copy(alpha = 0.42f),
+            statusActive = StatusActive, statusPaused = StatusPausedColor,
+            statusFailed = StatusFailedColor, statusCompleted = StatusCompletedColor,
+            accentStart = if (applyAccent && preset != null) {
+                if (dark) preset.gradStartDark else preset.gradStartLight
+            } else if (dark) AtelierAccentStartDark else AtelierAccentStartLight,
+            accentEnd = if (applyAccent && preset != null) {
+                if (dark) preset.gradEndDark else preset.gradEndLight
+            } else if (dark) AtelierAccentEndDark else AtelierAccentEndLight,
+            canvasTop = if (oled) OledSurface else if (dark) AtelierCanvasTopDark else AtelierCanvasTopLight,
+            canvasBottom = if (oled) OledBackground else if (dark) AtelierCanvasBottomDark else AtelierCanvasBottomLight,
+            glass = if (dark) AtelierGlassDark else AtelierGlassLight,
+            glassBorder = if (dark) AtelierGlassBorderDark else AtelierGlassBorderLight,
+        )
+    }
     val view = LocalView.current
 
     if (!view.isInEditMode) {
@@ -135,14 +189,10 @@ fun VertexTheme(
     }
 
     CompositionLocalProvider(
-        LocalVertexExtraColors provides VertexExtraColors(
-            elevatedSurface = if (mode == ThemeMode.OLED) OledSurfaceElevated else colorScheme.surfaceVariant.copy(alpha = 0.42f),
-            statusActive = StatusActive, statusPaused = StatusPausedColor,
-            statusFailed = StatusFailedColor, statusCompleted = StatusCompletedColor,
-        ),
+        LocalVertexExtraColors provides extras,
         LocalReduceMotion provides reduceMotion,
     ) {
-        MaterialTheme(colorScheme = colorScheme, typography = VertexTypography, shapes = VertexShapes, content = content)
+        MaterialTheme(colorScheme = colorScheme, typography = VertexTypography, shapes = AtelierShapes, content = content)
     }
 }
 

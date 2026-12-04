@@ -26,7 +26,13 @@ import com.vertex.dm.core.network.di.DownloadClient
 import com.vertex.dm.core.storage.StorageManager
 import com.vertex.dm.core.storage.ArchiveExtractor
 import com.vertex.dm.core.torrent.engine.TorrentEngine
+import com.vertex.dm.core.torrent.model.SeedConfig
+import com.vertex.dm.core.torrent.model.TorrentFilePriorities
+import com.vertex.dm.core.torrent.model.TorrentFileSelection
+import com.vertex.dm.core.torrent.model.TorrentMetadataJson
+import com.vertex.dm.core.database.entity.TorrentMetadataEntity
 import com.vertex.dm.core.datastore.CookieStore
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -88,7 +94,12 @@ class DownloadEngine @Inject constructor(
 ) {
 
     private val ioDispatcher = dispatchers.io
-    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val engineLogger = java.util.logging.Logger.getLogger(DownloadEngine::class.java.name)
+    private val scope = CoroutineScope(
+        SupervisorJob() + ioDispatcher + CoroutineExceptionHandler { _, throwable ->
+            engineLogger.warning("Unhandled engine coroutine failure: $throwable")
+        },
+    )
     private val pumpMutex = Mutex()
     private val rateLimiterFactory = RateLimiterFactory()
     private val dateFormat = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.US)
@@ -102,6 +113,8 @@ class DownloadEngine @Inject constructor(
         val speedTracker: SpeedTracker = SpeedTracker(),
         /** Live media (HLS/DASH) calls, aborted by [abortCalls] on pause/cancel. */
         val mediaCalls: MutableSet<Call> = ConcurrentHashMap.newKeySet(),
+        /** Per-download throttle; adjusted live by [DownloadEngine.setSpeedLimit]. */
+        val speedLimiter: AdjustableRateLimiter = AdjustableRateLimiter(0),
     ) {
         fun abortCalls() {
             calls.values.forEach { runCatching { it.cancel() } }
@@ -112,6 +125,8 @@ class DownloadEngine @Inject constructor(
     }
 
     private val handles = ConcurrentHashMap<Long, Handle>()
+    /** Live seeding jobs, keyed by download id. Outside the pump slots. */
+    private val seedingJobs = ConcurrentHashMap<Long, Job>()
     /** Per-host connection gates. Rebuilt when the user changes the limit. */
     private val serverLimiters = ConcurrentHashMap<String, Semaphore>()
 
@@ -121,22 +136,61 @@ class DownloadEngine @Inject constructor(
     /** Live snapshots for UI + notifications. */
     val progress: StateFlow<Map<Long, DownloadProgress>> = progressInternal.asStateFlow()
 
+    /** Live seeding snapshots, keyed by download id. */
+    val seeding: StateFlow<Map<Long, TorrentEngine.SeedSnapshot>> get() = torrentEngine.seeding
+
+    fun torrentFileProgress(id: Long): List<TorrentEngine.FileProgress> =
+        torrentEngine.fileProgress(id)
+
     @Volatile
     private var globalLimiter: RateLimiter = UnlimitedRateLimiter
 
     init {
         scope.launch {
-            configSource.config.collect { config ->
-                globalLimiter = rateLimiterFactory.create(config.globalSpeedLimitBps)
-                serverLimiters.clear()
-                pump()
+            while (isActive) {
+                try {
+                    configSource.config.collect { config ->
+                        globalLimiter = rateLimiterFactory.create(config.globalSpeedLimitBps)
+                        serverLimiters.clear()
+                        pump()
+                    }
+                    // Flow completed normally; do not re-collect.
+                    break
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (t: Throwable) {
+                    engineLogger.warning("Engine config collector failed, retrying: $t")
+                    delay(5_000)
+                }
             }
         }
         scope.launch {
-            conditionsSource.conditions.collect { pump() }
+            while (isActive) {
+                try {
+                    conditionsSource.conditions.collect { pump() }
+                    // Flow completed normally; do not re-collect.
+                    break
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (t: Throwable) {
+                    engineLogger.warning("Engine conditions collector failed, retrying: $t")
+                    delay(5_000)
+                }
+            }
         }
         scope.launch {
-            networkMonitor.status.collect { pump() }
+            while (isActive) {
+                try {
+                    networkMonitor.status.collect { pump() }
+                    // Flow completed normally; do not re-collect.
+                    break
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (t: Throwable) {
+                    engineLogger.warning("Engine network collector failed, retrying: $t")
+                    delay(5_000)
+                }
+            }
         }
     }
 
@@ -153,6 +207,12 @@ class DownloadEngine @Inject constructor(
 
     suspend fun pause(id: Long) {
         val entity = downloadDao.getById(id) ?: return
+        // Pausing a seeding torrent stops the upload but keeps the working
+        // directory, so seeding can resume from the details screen.
+        if (seedingJobs.containsKey(id)) {
+            stopSeeding(id, deleteWorkDir = false)
+            return
+        }
         val status = parseStatus(entity.status)
         // Never rewind terminal states (e.g. COMPLETED) or a double pause.
         if (status == null || status.isTerminal || status == DownloadStatus.PAUSED) return
@@ -177,6 +237,11 @@ class DownloadEngine @Inject constructor(
 
     suspend fun cancel(id: Long, deleteTempFiles: Boolean = true) {
         val entity = downloadDao.getById(id)
+        // A seeding torrent is COMPLETED, so the terminal-state guard below
+        // would skip it; stop the seed job first.
+        if (seedingJobs.containsKey(id)) {
+            stopSeeding(id, deleteWorkDir = deleteTempFiles)
+        }
         val status = entity?.status?.let { parseStatus(it) }
         // Terminal states other than CANCELED must never be rewritten.
         if (entity != null && status != null && status.isTerminal &&
@@ -250,21 +315,101 @@ class DownloadEngine @Inject constructor(
         downloadDao.getFailed().forEach { retry(it.id) }
     }
 
+    /**
+     * Changes the per-download speed limit (0 = unlimited). Persists to the
+     * DB and, when the download is running, retunes the live limiter at
+     * once. Torrents read the stored limit when a run starts, so a running
+     * torrent picks the new value up on restart.
+     */
+    suspend fun setSpeedLimit(id: Long, bps: Long) {
+        val clamped = bps.coerceAtLeast(0)
+        downloadDao.updateSpeedLimit(id, clamped)
+        handles[id]?.speedLimiter?.setLimit(clamped)
+    }
+
     fun isActive(id: Long): Boolean = handles.containsKey(id)
 
+    fun isSeeding(id: Long): Boolean =
+        seedingJobs.containsKey(id) || torrentEngine.isSeeding(id)
+
     val activeCount: Int get() = handles.size
+
+    /**
+     * Applies the persisted per-torrent seed flag (or the global default)
+     * to a finished torrent: starts seeding when enabled, stops it when
+     * disabled. No-op for torrents that have not completed.
+     */
+    suspend fun setSeedEnabled(id: Long) {
+        val entity = downloadDao.getById(id) ?: return
+        if (DownloadKind.fromName(entity.kind) != DownloadKind.TORRENT) return
+        val metadata = torrentMetadataDao.getByDownloadId(id) ?: return
+        val config = configSource.config.first()
+        val effective = effectiveSeedConfig(metadata, config)
+        if (isSeeding(id)) {
+            if (effective == null) stopSeeding(id, deleteWorkDir = true)
+            return
+        }
+        if (parseStatus(entity.status) != DownloadStatus.COMPLETED) return
+        if (effective == null) return
+        val source = torrentSource(entity) ?: return
+        startSeeding(id, source, effective)
+    }
+
+    /** Persists new seed limits and restarts a running seed job with them. */
+    suspend fun setSeedLimits(id: Long) {
+        if (!isSeeding(id)) return
+        val entity = downloadDao.getById(id) ?: return
+        val metadata = torrentMetadataDao.getByDownloadId(id) ?: return
+        val config = configSource.config.first()
+        val effective = effectiveSeedConfig(metadata, config)
+        if (effective == null) {
+            stopSeeding(id, deleteWorkDir = true)
+            return
+        }
+        val source = torrentSource(entity) ?: return
+        stopSeeding(id, deleteWorkDir = false)
+        startSeeding(id, source, effective)
+    }
+
+    /** Applies a persisted file selection to a running torrent, if any. */
+    suspend fun applyFileSelection(id: Long, selections: List<TorrentFileSelection>) {
+        val metadata = torrentMetadataDao.getByDownloadId(id) ?: return
+        val priorities = TorrentFilePriorities.toPriorityArray(selections, metadata.fileCount)
+        torrentEngine.setFilePriorities(id, priorities)
+    }
+
+    /** Adds one validated tracker to a running torrent, if any. */
+    fun addTrackerLive(id: Long, url: String): Result<Unit> =
+        torrentEngine.addTracker(id, url)
+
+    /** Removes one tracker from a running torrent, if any. */
+    fun removeTrackerLive(id: Long, url: String): Boolean =
+        torrentEngine.removeTracker(id, url)
+
+    /** Stops every seed job; app stop keeps working directories for re-seed. */
+    suspend fun stopAllSeeding(deleteWorkDir: Boolean = false) {
+        seedingJobs.keys.toList().forEach { stopSeeding(it, deleteWorkDir) }
+    }
 
     // ---------------------------------------------------------------------
     // Queue scheduling
     // ---------------------------------------------------------------------
 
-    private suspend fun pump() = pumpMutex.withLock {
-        val config = configSource.config.first()
-        var free = config.maxConcurrentDownloads - handles.size
-        while (free > 0) {
-            val next = nextEligible(config) ?: break
-            launchDownload(next)
-            free--
+    private suspend fun pump() {
+        try {
+            pumpMutex.withLock {
+                val config = configSource.config.first()
+                var free = config.maxConcurrentDownloads - handles.size
+                while (free > 0) {
+                    val next = nextEligible(config) ?: break
+                    launchDownload(next)
+                    free--
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (t: Throwable) {
+            engineLogger.warning("Engine pump failed: $t")
         }
     }
 
@@ -309,6 +454,16 @@ class DownloadEngine @Inject constructor(
         ) {
             return false
         }
+        // Storage gate, mirroring gateConditions: a storage-parked download
+        // must not be re-admitted, or pump relaunches it in a tight loop.
+        val remaining =
+            if (entity.totalBytes > 0) entity.totalBytes - entity.downloadedBytes else 0
+        if (remaining > 0) {
+            val available = storageManager.freeBytesAtTree(entity.saveLocationUri)
+            if (available <= 0 || available < (remaining + config.minFreeStorageBytes)) {
+                return false
+            }
+        }
         return true
     }
 
@@ -321,7 +476,11 @@ class DownloadEngine @Inject constructor(
 
     private fun launchDownload(entity: DownloadEntity) {
         val handleJob = SupervisorJob(scope.coroutineContext[Job])
-        val handle = Handle(entity.id, handleJob)
+        val handle = Handle(
+            entity.id,
+            handleJob,
+            speedLimiter = AdjustableRateLimiter(entity.speedLimitBytesPerSec),
+        )
         handles[entity.id] = handle
         handleJob.invokeOnCompletion { handles.remove(entity.id) }
         scope.launch(handleJob) {
@@ -410,9 +569,11 @@ class DownloadEngine @Inject constructor(
             emitSimple(id, w.status)
             progressInternal.update { it - id }
         } catch (ce: CancellationException) {
-            // Pause/cancel: caller already updated the DB status.
+            // Pause/cancel: caller already updated the DB status. Rethrow so
+            // cancellation propagates instead of looking like a clean stop.
             flushProgress(handle)
             progressInternal.update { it - id }
+            throw ce
         } catch (e: VertexError) {
             when (e) {
                 // User-initiated stop: status already persisted by pause()/cancel().
@@ -545,28 +706,131 @@ class DownloadEngine @Inject constructor(
      * outside this file and still needs the same call wired in.
      */
     private suspend fun stopTorrentSessionIfIdle(excludingId: Long? = null) {
+        // A seed job that only just started has no handle registered yet;
+        // the jobs map is the only thing that can see it.
+        if (seedingJobs.isNotEmpty()) return
         val otherTorrentRunning = downloadDao.getRunning().any {
             it.id != excludingId && DownloadKind.fromName(it.kind) == DownloadKind.TORRENT
         }
         if (!otherTorrentRunning) torrentSessionManager.stopIfIdle()
     }
 
+    /**
+     * Effective seeding for one torrent: an explicit per-torrent choice
+     * wins, otherwise the global default applies. Null means do not seed.
+     * A per-torrent limit of 0 falls back to the global limit.
+     */
+    private fun effectiveSeedConfig(
+        metadata: TorrentMetadataEntity,
+        config: EngineConfig,
+    ): SeedConfig? {
+        val enabled = if (metadata.seedExplicit) metadata.seedEnabled else config.seedEnabled
+        if (!enabled) return null
+        return SeedConfig(
+            enabled = true,
+            ratioLimit = if (metadata.seedRatioLimit > 0f) metadata.seedRatioLimit else config.seedRatioLimit,
+            timeLimitMinutes = if (metadata.seedTimeLimitMinutes > 0L) metadata.seedTimeLimitMinutes else config.seedTimeLimitMinutes,
+        )
+    }
+
+    private suspend fun startSeeding(id: Long, source: TorrentEngine.Source, seedConfig: SeedConfig) {
+        if (seedingJobs.containsKey(id)) return
+        val config = configSource.config.first()
+        torrentEngine.applySessionSettings(config.proxy, config.torrentDhtEnabled, config.torrentUploadLimitBps)
+        val job = scope.launch {
+            try {
+                val result = torrentEngine.seed(id, source, seedConfig) { snapshot ->
+                    progressInternal.update { map ->
+                        map + (id to DownloadProgress(
+                            downloadId = id,
+                            status = DownloadStatus.COMPLETED,
+                            downloadedBytes = snapshot.downloadedBytes,
+                            totalBytes = snapshot.downloadedBytes,
+                            speedBps = snapshot.uploadRateBps,
+                            activeConnections = snapshot.peers,
+                            retryCount = 0,
+                            errorMessage = null,
+                        ))
+                    }
+                }
+                if (result.reason == TorrentEngine.SeedEndReason.LIMIT_REACHED) {
+                    runCatching { torrentEngine.workDirectory(id).deleteRecursively() }
+                }
+            } finally {
+                seedingJobs.remove(id)
+                progressInternal.update { it - id }
+                stopTorrentSessionIfIdle()
+            }
+        }
+        seedingJobs[id] = job
+    }
+
+    private suspend fun stopSeeding(id: Long, deleteWorkDir: Boolean) {
+        seedingJobs.remove(id)?.cancel()
+        torrentEngine.stopSeeding(id)
+        progressInternal.update { it - id }
+        if (deleteWorkDir) {
+            runCatching { torrentEngine.workDirectory(id).deleteRecursively() }
+        }
+        stopTorrentSessionIfIdle()
+    }
+
+    private suspend fun maybeStartSeeding(entity: DownloadEntity): Boolean {
+        val metadata = torrentMetadataDao.getByDownloadId(entity.id) ?: return false
+        val config = configSource.config.first()
+        val effective = effectiveSeedConfig(metadata, config) ?: return false
+        val source = torrentSource(entity) ?: return false
+        startSeeding(entity.id, source, effective)
+        return true
+    }
+
+    private suspend fun torrentSource(entity: DownloadEntity): TorrentEngine.Source? =
+        if (entity.url.startsWith("magnet:", ignoreCase = true)) {
+            TorrentEngine.Source.Magnet(entity.url)
+        } else {
+            torrentSourceUri(entity)?.let { TorrentEngine.Source.LocalTorrent(it) }
+        }
+
     private suspend fun runTorrentDownload(entity: DownloadEntity) {
         val config = configSource.config.first()
+        torrentEngine.applySessionSettings(config.proxy, config.torrentDhtEnabled, config.torrentUploadLimitBps)
         setStatus(entity.id, DownloadStatus.DOWNLOADING)
-        val source = if (entity.url.startsWith("magnet:", ignoreCase = true)) {
-            com.vertex.dm.core.torrent.engine.TorrentEngine.Source.Magnet(entity.url)
-        } else {
-            val sourceUri = torrentSourceUri(entity)
-                ?: throw VertexError.InvalidUrl(entity.url)
-            com.vertex.dm.core.torrent.engine.TorrentEngine.Source.LocalTorrent(sourceUri)
-        }
+        val source = torrentSource(entity)
+            ?: throw VertexError.InvalidUrl(entity.url)
+
+        val metadata = torrentMetadataDao.getByDownloadId(entity.id)
+        val selections = metadata?.fileSelectionJson
+            ?.let { TorrentMetadataJson.selectionsFromJson(it) } ?: emptyList()
+        val priorities = if (selections.isEmpty()) null else
+            TorrentFilePriorities.toPriorityArray(selections, metadata?.fileCount ?: 0)
+        val extraTrackers = metadata
+            ?.let { TorrentMetadataJson.trackersFromJson(it.extraTrackersJson) } ?: emptyList()
+        val resumeFile = torrentEngine.validatedResumeFile(entity.id)
+        var metadataPersisted = metadata?.metadataState ==
+            com.vertex.dm.core.torrent.model.TorrentMetadataState.READY.name
 
         val result = torrentEngine.run(
             downloadId = entity.id,
             source = source,
             requestedSpeedLimitBps = entity.speedLimitBytesPerSec,
+            filePriorities = priorities,
+            extraTrackers = extraTrackers,
+            resumeFile = resumeFile,
         ) { snapshot ->
+            if (!metadataPersisted) {
+                snapshot.metadata?.let { fresh ->
+                    runCatching {
+                        torrentMetadataDao.updateMetadataFiles(
+                            downloadId = entity.id,
+                            filesJson = TorrentMetadataJson.filesToJson(fresh.files),
+                            fileCount = fresh.fileCount,
+                            totalSizeBytes = fresh.totalSizeBytes,
+                            torrentName = fresh.name,
+                            metadataState = com.vertex.dm.core.torrent.model.TorrentMetadataState.READY.name,
+                        )
+                    }.onSuccess { metadataPersisted = true }
+                }
+            }
             downloadDao.updateTotalBytes(entity.id, snapshot.totalBytes)
             downloadDao.updateDownloadedBytes(entity.id, snapshot.downloadedBytes)
             progressInternal.update { map ->
@@ -611,7 +875,13 @@ class DownloadEngine @Inject constructor(
             ),
         )
         downloadDao.updateStatus(entity.id, DownloadStatus.COMPLETED.name, null)
-        result.directory.deleteRecursively()
+        maybeExtractTorrentArchive(entity, preparedDirectoryUri, config)
+        // Seeding keeps uploading the working-directory copy after the
+        // exported copy is written; only delete it when nothing seeds.
+        val seedingStarted = maybeStartSeeding(entity)
+        if (!seedingStarted) {
+            result.directory.deleteRecursively()
+        }
         progressInternal.update { it - entity.id }
     }
 
@@ -626,9 +896,9 @@ class DownloadEngine @Inject constructor(
         val rawName = entity.finalFileName.ifBlank { defaultName }
         val baseName = if (rawName.substringAfterLast('.', "") == rawName) rawName + if (kind == DownloadKind.HLS) ".ts" else ".mp4" else rawName
         val tempRoot = storageManager.tempDirFor(entity.id).apply { mkdirs() }
+        try {
         setStatus(entity.id, DownloadStatus.DOWNLOADING)
-        val perDownload = rateLimiterFactory.create(entity.speedLimitBytesPerSec)
-        val limiter = CompositeRateLimiter(listOf({ globalLimiter }, { perDownload }))
+        val limiter = CompositeRateLimiter(listOf({ globalLimiter }, { handle.speedLimiter }))
         val result = mediaDownloader.download(
             client = client.newBuilder()
                 .connectTimeout(config.connectTimeoutSeconds.toLong(), java.util.concurrent.TimeUnit.SECONDS)
@@ -677,8 +947,10 @@ class DownloadEngine @Inject constructor(
         downloadDao.updateStatus(entity.id, DownloadStatus.COMPLETED.name, null)
         maybeExtractArchive(entity, prepared.uri, config)
         result.file.delete()
-        tempRoot.deleteRecursively()
         progressInternal.update { it - entity.id }
+        } finally {
+            runCatching { tempRoot.deleteRecursively() }
+        }
     }
 
     /**
@@ -705,6 +977,35 @@ class DownloadEngine @Inject constructor(
         }
     }
 
+    /**
+     * Directory-aware equivalent of [maybeExtractArchive] for torrents: the
+     * exported result is a directory, so a single contained .zip is
+     * extracted into a sibling folder. SAF exports cannot be listed with
+     * [File], so those are left unextracted rather than guessed at.
+     */
+    private suspend fun maybeExtractTorrentArchive(
+        entity: DownloadEntity,
+        exportedUri: String,
+        config: EngineConfig,
+    ) {
+        if (entity.archiveExtracted || !config.autoExtractArchives) return
+        val dir = runCatching { File(java.net.URI(exportedUri)) }.getOrNull()
+            ?.takeIf { it.isDirectory } ?: return
+        val zips = dir.listFiles()
+            ?.filter { it.isFile && it.name.lowercase(Locale.US).endsWith(".zip") }
+            ?: return
+        if (zips.size != 1) return
+        val zip = zips.single()
+        try {
+            archiveExtractor.extractZip(zip.toURI().toString(), entity.saveLocationUri, zip.name)
+            downloadDao.markArchiveExtracted(entity.id)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            downloadDao.updateStatus(entity.id, DownloadStatus.COMPLETED.name, "Archive extraction failed: ${error.message}")
+        }
+    }
+
     private fun scheduleAllowsNow(config: EngineConfig, conditions: EngineConditions): Boolean {
         if (config.scheduleDaysMask == 0) return true
         if (config.scheduleWifiOnly && conditions.networkType != NetworkType.WIFI) return false
@@ -720,29 +1021,8 @@ class DownloadEngine @Inject constructor(
         val config = configSource.config.first()
         val conditions = conditionsSource.conditions.first()
 
-        when (
-            val decision = NetworkPolicyEvaluator.evaluate(
-                globalPolicy = config.networkPolicy,
-                perDownloadRequiresUnmetered = entity.requiresUnmeteredNetwork,
-                network = conditions.asNetworkStatus(),
-            )
-        ) {
-            is NetworkPolicyEvaluator.Decision.Blocked ->
-                throw WaitingException(decision.waitingStatus)
-
-            NetworkPolicyEvaluator.Decision.Allowed -> Unit
-        }
-
-        if ((config.downloadOnlyWhileCharging || entity.requiresCharging) &&
-            !conditions.isCharging
-        ) {
-            throw WaitingException(DownloadStatus.WAITING_FOR_BATTERY)
-        }
-        if (config.pauseOnLowBattery &&
-            conditions.batteryPercent <= config.lowBatteryThresholdPercent &&
-            !conditions.isCharging
-        ) {
-            throw WaitingException(DownloadStatus.WAITING_FOR_BATTERY)
+        waitingStatusForConditions(config, entity, conditions)?.let { status ->
+            throw WaitingException(status)
         }
 
         if (config.scheduleDaysMask != 0 && !scheduleAllowsNow(config, conditions)) {
@@ -753,10 +1033,44 @@ class DownloadEngine @Inject constructor(
             if (entity.totalBytes > 0) entity.totalBytes - entity.downloadedBytes else 0
         if (remaining > 0) {
             val available = storageManager.freeBytesAtTree(entity.saveLocationUri)
-            if (available in 1 until (remaining + config.minFreeStorageBytes)) {
+            // freeBytesAtTree returns 0 when the volume is unmeasurable, so
+            // 0 is unknown, not "exactly empty": never start a download
+            // that is guaranteed to fail at assembly/write time.
+            if (available <= 0 || available < (remaining + config.minFreeStorageBytes)) {
                 throw WaitingException(DownloadStatus.WAITING_FOR_STORAGE)
             }
         }
+    }
+
+    /** Network/battery gate violation for the current conditions, if any. */
+    private fun waitingStatusForConditions(
+        config: EngineConfig,
+        entity: DownloadEntity,
+        conditions: EngineConditions,
+    ): DownloadStatus? {
+        when (
+            val decision = NetworkPolicyEvaluator.evaluate(
+                globalPolicy = config.networkPolicy,
+                perDownloadRequiresUnmetered = entity.requiresUnmeteredNetwork,
+                network = conditions.asNetworkStatus(),
+            )
+        ) {
+            is NetworkPolicyEvaluator.Decision.Blocked -> return decision.waitingStatus
+            NetworkPolicyEvaluator.Decision.Allowed -> Unit
+        }
+
+        if ((config.downloadOnlyWhileCharging || entity.requiresCharging) &&
+            !conditions.isCharging
+        ) {
+            return DownloadStatus.WAITING_FOR_BATTERY
+        }
+        if (config.pauseOnLowBattery &&
+            conditions.batteryPercent <= config.lowBatteryThresholdPercent &&
+            !conditions.isCharging
+        ) {
+            return DownloadStatus.WAITING_FOR_BATTERY
+        }
+        return null
     }
 
     private suspend fun runChunks(
@@ -765,8 +1079,7 @@ class DownloadEngine @Inject constructor(
         chunks: List<DownloadChunkEntity>,
     ) {
         val config = configSource.config.first()
-        val perDownload = rateLimiterFactory.create(entity.speedLimitBytesPerSec)
-        val limiter = CompositeRateLimiter(listOf({ globalLimiter }, { perDownload }))
+        val limiter = CompositeRateLimiter(listOf({ globalLimiter }, { handle.speedLimiter }))
         val headers = withCookies(entity.url, parseHeaders(entity.headersJson))
         val bufferSize = (config.defaultBufferSizeKb * 1024).coerceIn(8 * 1024, 1024 * 1024)
         // "Automatically retry failed downloads": when off, every chunk gets a
@@ -794,6 +1107,14 @@ class DownloadEngine @Inject constructor(
                         val currentConditions = conditionsSource.conditions.first()
                         if (currentConfig.scheduleDaysMask != 0 && !scheduleAllowsNow(currentConfig, currentConditions)) {
                             throw WaitingException(DownloadStatus.WAITING_FOR_SCHEDULE)
+                        }
+                        // Gates are not start-only: a download started on
+                        // Wi-Fi/charging parks when the network or battery
+                        // conditions change mid-download.
+                        val currentEntity = downloadDao.getById(entity.id)
+                        if (currentEntity != null) {
+                            waitingStatusForConditions(currentConfig, currentEntity, currentConditions)
+                                ?.let { throw WaitingException(it) }
                         }
                     }
                     val total = handle.chunkProgress.values.sum()

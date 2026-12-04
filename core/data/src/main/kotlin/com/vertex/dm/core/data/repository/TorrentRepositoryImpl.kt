@@ -12,8 +12,13 @@ import com.vertex.dm.core.database.dao.TorrentMetadataDao
 import com.vertex.dm.core.database.entity.DownloadEntity
 import com.vertex.dm.core.database.entity.TorrentMetadataEntity
 import com.vertex.dm.core.torrent.model.MagnetDescriptor
+import com.vertex.dm.core.torrent.model.TorrentFileDescriptor
+import com.vertex.dm.core.torrent.model.TorrentFileSelection
 import com.vertex.dm.core.torrent.model.TorrentMetadata
+import com.vertex.dm.core.torrent.model.TorrentMetadataJson
 import com.vertex.dm.core.torrent.model.TorrentMetadataState
+import com.vertex.dm.core.torrent.validation.TorrentValidation
+import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import javax.inject.Inject
 
@@ -87,6 +92,76 @@ class TorrentRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getTorrentFiles(downloadId: Long): List<TorrentFileDescriptor> =
+        torrentMetadataDao.getByDownloadId(downloadId)?.filesJson
+            ?.let { TorrentMetadataJson.filesFromJson(it) }
+            ?: emptyList()
+
+    override suspend fun getTorrentMetadata(downloadId: Long): TorrentMetadataEntity? =
+        torrentMetadataDao.getByDownloadId(downloadId)
+
+    override fun observeTorrentMetadata(downloadId: Long): Flow<TorrentMetadataEntity?> =
+        torrentMetadataDao.observeByDownloadId(downloadId)
+
+    override suspend fun updateTorrentMetadataFiles(downloadId: Long, metadata: TorrentMetadata) {
+        torrentMetadataDao.updateMetadataFiles(
+            downloadId = downloadId,
+            filesJson = TorrentMetadataJson.filesToJson(metadata.files),
+            fileCount = metadata.fileCount,
+            totalSizeBytes = metadata.totalSizeBytes,
+            torrentName = safeDisplayName(metadata.name),
+            metadataState = TorrentMetadataState.READY.name,
+        )
+    }
+
+    override suspend fun getFileSelections(downloadId: Long): List<TorrentFileSelection> =
+        torrentMetadataDao.getByDownloadId(downloadId)?.fileSelectionJson
+            ?.let { TorrentMetadataJson.selectionsFromJson(it) }
+            ?: emptyList()
+
+    override suspend fun updateFileSelection(downloadId: Long, selections: List<TorrentFileSelection>) {
+        val valid = selections.filter { it.index >= 0 }.distinctBy { it.index }
+        torrentMetadataDao.updateFileSelection(downloadId, TorrentMetadataJson.selectionsToJson(valid))
+    }
+
+    override suspend fun getExtraTrackers(downloadId: Long): List<String> =
+        torrentMetadataDao.getByDownloadId(downloadId)
+            ?.let { TorrentMetadataJson.trackersFromJson(it.extraTrackersJson) }
+            ?: emptyList()
+
+    override suspend fun addExtraTracker(downloadId: Long, url: String): Result<Unit> = runCatching {
+        TorrentValidation.validateTrackerUrl(url).getOrThrow()
+        val entity = torrentMetadataDao.getByDownloadId(downloadId)
+            ?: throw IllegalStateException("Torrent metadata not found")
+        val current = TorrentMetadataJson.trackersFromJson(entity.extraTrackersJson)
+        val normalized = url.trim()
+        if (current.none { it.equals(normalized, ignoreCase = true) }) {
+            torrentMetadataDao.updateExtraTrackers(downloadId, TorrentMetadataJson.trackersToJson(current + normalized))
+        }
+    }
+
+    override suspend fun removeExtraTracker(downloadId: Long, url: String): Result<Unit> = runCatching {
+        val entity = torrentMetadataDao.getByDownloadId(downloadId)
+            ?: throw IllegalStateException("Torrent metadata not found")
+        val current = TorrentMetadataJson.trackersFromJson(entity.extraTrackersJson)
+        val normalized = url.trim()
+        val remaining = current.filter { !it.equals(normalized, ignoreCase = true) }
+        if (remaining.size == current.size) {
+            throw IllegalArgumentException("Tracker is not in the stored list")
+        }
+        torrentMetadataDao.updateExtraTrackers(downloadId, TorrentMetadataJson.trackersToJson(remaining))
+    }
+
+    override suspend fun setSeedEnabled(downloadId: Long, enabled: Boolean) {
+        torrentMetadataDao.updateSeedEnabledExplicit(downloadId, enabled)
+    }
+
+    override suspend fun setSeedLimits(downloadId: Long, ratioLimit: Float, timeLimitMinutes: Long) {
+        TorrentValidation.validateSeedRatio(ratioLimit).getOrThrow()
+        TorrentValidation.validateSeedTimeMinutes(timeLimitMinutes).getOrThrow()
+        torrentMetadataDao.updateSeedLimits(downloadId, ratioLimit, timeLimitMinutes)
+    }
+
     private fun baseEntity(
         now: Long,
         url: String,
@@ -148,6 +223,7 @@ class TorrentRepositoryImpl @Inject constructor(
         isPrivate = isPrivate,
         trackersJson = JSONArray(trackers).toString(),
         sourceUri = sourceUri,
+        filesJson = TorrentMetadataJson.filesToJson(files),
     )
 
     private fun safeDisplayName(raw: String): String {

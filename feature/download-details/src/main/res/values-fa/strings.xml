@@ -7,6 +7,9 @@
     <string name="details_size">اندازه</string>
     <string name="details_downloaded">دانلودشده</string>
     <string name="details_speed">سرعت</string>
+    <string name="details_speed_limit_title">محدودیت سرعت</string>
+    <string name="details_speed_limit">محدودیت سرعت (کیلوبایت/ثانیه، خالی = نامحدود)</string>
+    <string name="details_speed_limit_hint">فقط برای همین دانلود اعمال می‌شود</string>
     <string name="details_eta">زمان باقی‌مانده</string>
     <string name="details_unknown">نامشخص</string>
     <string name="details_chunks">بخش‌ها (%1$d اتصال موازی)</string>
@@ -37,4 +40,33 @@
     <string name="details_delete_msg">می‌توانید فقط موارد را حذف کنید یا فایل را نیز از حافظه پاک کنید.</string>
     <string name="details_delete_file">حذف فایل</string>
     <string name="details_delete_entry_only">فقط حذف از فهرست</string>
+    <string name="details_torrent_files">فایل‌های تورنت</string>
+    <string name="details_torrent_files_count">نمایش %1$d از %2$d فایل</string>
+    <string name="details_priority_skip">رد کردن</string>
+    <string name="details_priority_low">کم</string>
+    <string name="details_priority_normal">معمولی</string>
+    <string name="details_priority_high">زیاد</string>
+    <string name="details_trackers">ترکرها</string>
+    <string name="details_trackers_empty">ترکری برای این تورنت ثبت نشده است.</string>
+    <string name="details_tracker_add">افزودن ترکر</string>
+    <string name="details_tracker_hint">udp://tracker.example.com:1337/announce</string>
+    <string name="details_tracker_add_button">افزودن</string>
+    <string name="details_tracker_remove">حذف ترکر</string>
+    <string name="details_tracker_invalid">نشانی ترکر معتبر نیست. از http یا https یا udp با میزبان استفاده کنید.</string>
+    <string name="details_seed_title">سید کردن</string>
+    <string name="details_seed_sub">تورنت کامل‌شده را برای همتایان دیگر آپلود کنید. سید کردن به‌صورت پیش‌فرض خاموش است.</string>
+    <string name="details_seed_enable">سید کردن این تورنت</string>
+    <string name="details_seed_upload_rate">سرعت آپلود</string>
+    <string name="details_seed_ratio">نسبت اشتراک</string>
+    <string name="details_seed_duration">مدت سید کردن</string>
+    <string name="details_seed_ratio_limit">توقف در نسبت (خالی = پیش‌فرض کلی)</string>
+    <string name="details_seed_ratio_hint">۰ = نامحدود</string>
+    <string name="details_seed_time_limit">توقف پس از چند دقیقه (خالی = پیش‌فرض کلی)</string>
+    <string name="details_seed_time_hint">۰ = نامحدود</string>
+    <string name="details_checksum_unavailable">امکان خواندن فایل برای بررسی وجود ندارد. ممکن است جابه‌جا یا حذف شده باشد.</string>
+    <string name="details_checksum_verifying">در حال بررسی…</string>
+    <string name="details_open_failed">امکان باز کردن این فایل وجود ندارد.</string>
+    <string name="details_torrent_files_pending">در انتظار اطلاعات تورنت — انتخاب فایل پس از دریافت اطلاعات تورنت نمایش داده می‌شود.</string>
+    <string name="details_speed_graph_desc">نمودار سرعت دانلود</string>
+    <string name="details_invalid_number">عدد معتبر وارد کنید</string>
 </resources>

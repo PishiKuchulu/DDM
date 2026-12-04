@@ -5,10 +5,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.vertex.dm.core.common.AtelierAccent
 import com.vertex.dm.core.common.ConflictPolicy
 import com.vertex.dm.core.common.NetworkPolicy
 import com.vertex.dm.core.common.ProxyMode
@@ -89,6 +91,7 @@ class SettingsDataStore @Inject constructor(
 
     private object Keys {
         val THEME = stringPreferencesKey("theme_mode")
+        val ACCENT = stringPreferencesKey("atelier_accent")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
         val SAVE_LOCATION = stringPreferencesKey("default_save_location_uri")
@@ -129,11 +132,16 @@ class SettingsDataStore @Inject constructor(
         val APP_LOCK_PIN_SALT = stringPreferencesKey("app_lock_pin_salt")
         val APP_LOCK_PIN_VERIFIER = stringPreferencesKey("app_lock_pin_verifier")
         val APP_LOCK_BIOMETRIC = booleanPreferencesKey("app_lock_biometric")
+        val APP_LOCK_FAILED_ATTEMPTS = intPreferencesKey("app_lock_failed_attempts")
+        val APP_LOCK_LOCKOUT_COUNT = intPreferencesKey("app_lock_lockout_count")
+        val APP_LOCK_LOCKOUT_UNTIL_MS = longPreferencesKey("app_lock_lockout_until_ms")
 
         val PAUSE_ON_LOW_BATTERY = booleanPreferencesKey("pause_on_low_battery")
         val LOW_BATTERY_THRESHOLD = intPreferencesKey("low_battery_threshold_percent")
         val ONLY_WHILE_CHARGING = booleanPreferencesKey("download_only_while_charging")
         val MIN_FREE_STORAGE_MB = longPreferencesKey("min_free_storage_mb")
+        val CACHE_LOCATION_MODE = stringPreferencesKey("cache_location_mode")
+        val CACHE_LOCATION_CUSTOM_PATH = stringPreferencesKey("cache_location_custom_path")
 
         val CLIPBOARD_SUGGESTION = booleanPreferencesKey("clipboard_suggestion_enabled")
         val HISTORY_RETENTION_DAYS = intPreferencesKey("history_retention_days")
@@ -145,6 +153,11 @@ class SettingsDataStore @Inject constructor(
         val READ_TIMEOUT = intPreferencesKey("read_timeout_seconds")
         val BUFFER_SIZE_KB = intPreferencesKey("buffer_size_kb")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+        val SEED_ENABLED = booleanPreferencesKey("seed_enabled")
+        val SEED_RATIO_LIMIT = floatPreferencesKey("seed_ratio_limit")
+        val SEED_TIME_LIMIT_MINUTES = longPreferencesKey("seed_time_limit_minutes")
+        val TORRENT_DHT_ENABLED = booleanPreferencesKey("torrent_dht_enabled")
+        val TORRENT_UPLOAD_LIMIT_BPS = longPreferencesKey("torrent_upload_limit_bps")
     }
 
     val preferences: Flow<UserPreferences> = context.settingsDataStore.data.map { p ->
@@ -153,6 +166,7 @@ class SettingsDataStore @Inject constructor(
             ?.split(RECORD_SEPARATOR, limit = 2)
         UserPreferences(
             themeMode = enumOrDefault(p[Keys.THEME], ThemeModePref.SYSTEM),
+            accent = enumOrDefault(p[Keys.ACCENT], AtelierAccent.ORANGE),
             useDynamicColor = p[Keys.DYNAMIC_COLOR] ?: true,
             onboardingCompleted = p[Keys.ONBOARDING_DONE] ?: false,
             defaultSaveLocationUri = p[Keys.SAVE_LOCATION],
@@ -191,6 +205,11 @@ class SettingsDataStore @Inject constructor(
             lowBatteryThresholdPercent = (p[Keys.LOW_BATTERY_THRESHOLD] ?: 15).coerceIn(5, 50),
             downloadOnlyWhileCharging = p[Keys.ONLY_WHILE_CHARGING] ?: false,
             minFreeStorageMb = p[Keys.MIN_FREE_STORAGE_MB] ?: 500L,
+            cacheLocationMode = enumOrDefault(
+                p[Keys.CACHE_LOCATION_MODE],
+                com.vertex.dm.core.common.cache.CacheLocationMode.INTERNAL,
+            ),
+            cacheLocationCustomPath = p[Keys.CACHE_LOCATION_CUSTOM_PATH],
             clipboardSuggestionEnabled = p[Keys.CLIPBOARD_SUGGESTION] ?: true,
             historyRetentionDays = p[Keys.HISTORY_RETENTION_DAYS] ?: 0,
             analyticsOptIn = p[Keys.ANALYTICS_OPT_IN] ?: false,
@@ -199,15 +218,24 @@ class SettingsDataStore @Inject constructor(
             appLockPinSalt = appLockRecord?.getOrNull(0),
             appLockPinVerifier = appLockRecord?.getOrNull(1),
             appLockBiometric = p[Keys.APP_LOCK_BIOMETRIC] ?: false,
+            appLockFailedAttempts = (p[Keys.APP_LOCK_FAILED_ATTEMPTS] ?: 0).coerceAtLeast(0),
+            appLockLockoutCount = (p[Keys.APP_LOCK_LOCKOUT_COUNT] ?: 0).coerceAtLeast(0),
+            appLockLockoutUntilMs = p[Keys.APP_LOCK_LOCKOUT_UNTIL_MS] ?: 0L,
             userAgent = p[Keys.USER_AGENT] ?: DEFAULT_USER_AGENT,
             connectTimeoutSeconds = (p[Keys.CONNECT_TIMEOUT] ?: 30).coerceIn(5, 300),
             readTimeoutSeconds = (p[Keys.READ_TIMEOUT] ?: 60).coerceIn(5, 600),
             bufferSizeKb = (p[Keys.BUFFER_SIZE_KB] ?: 64).coerceIn(8, 1024),
             reduceMotion = p[Keys.REDUCE_MOTION] ?: false,
+            seedEnabled = p[Keys.SEED_ENABLED] ?: false,
+            seedRatioLimit = (p[Keys.SEED_RATIO_LIMIT] ?: 0f).coerceAtLeast(0f),
+            seedTimeLimitMinutes = (p[Keys.SEED_TIME_LIMIT_MINUTES] ?: 0L).coerceAtLeast(0L),
+            torrentDhtEnabled = p[Keys.TORRENT_DHT_ENABLED] ?: true,
+            torrentUploadLimitBps = (p[Keys.TORRENT_UPLOAD_LIMIT_BPS] ?: 0L).coerceAtLeast(0L),
         )
     }
 
     suspend fun setThemeMode(mode: ThemeModePref) = edit { it[Keys.THEME] = mode.name }
+    suspend fun setAccent(accent: AtelierAccent) = edit { it[Keys.ACCENT] = accent.name }
     suspend fun setDynamicColor(enabled: Boolean) = edit { it[Keys.DYNAMIC_COLOR] = enabled }
     suspend fun setOnboardingCompleted() = edit { it[Keys.ONBOARDING_DONE] = true }
     suspend fun setDefaultSaveLocation(uri: String?) = edit {
@@ -295,6 +323,48 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setAppLockBiometric(enabled: Boolean) = edit { it[Keys.APP_LOCK_BIOMETRIC] = enabled }
 
+    /**
+     * Atomically records one failed PIN attempt inside a single DataStore
+     * edit, so rapid consecutive failures cannot lose increments. Returns
+     * the new lockout deadline (wall-clock ms), or 0 when no lockout fired.
+     */
+    suspend fun recordFailedPinAttempt(
+        maxAttempts: Int,
+        baseLockoutSeconds: Long,
+        maxLockoutSeconds: Long,
+    ): Long {
+        var lockoutUntilMs = 0L
+        edit { prefs ->
+            val attempts = (prefs[Keys.APP_LOCK_FAILED_ATTEMPTS] ?: 0) + 1
+            val count = prefs[Keys.APP_LOCK_LOCKOUT_COUNT] ?: 0
+            if (attempts >= maxAttempts) {
+                val seconds = (baseLockoutSeconds shl count).coerceAtMost(maxLockoutSeconds)
+                lockoutUntilMs = System.currentTimeMillis() + seconds * 1000
+                prefs[Keys.APP_LOCK_FAILED_ATTEMPTS] = 0
+                prefs[Keys.APP_LOCK_LOCKOUT_COUNT] = count + 1
+                prefs[Keys.APP_LOCK_LOCKOUT_UNTIL_MS] = lockoutUntilMs
+            } else {
+                prefs[Keys.APP_LOCK_FAILED_ATTEMPTS] = attempts
+            }
+        }
+        return lockoutUntilMs
+    }
+
+    /** Persists the PIN lockout budget (AUD-569): attempts, lockout count, deadline. */
+    suspend fun setAppLockLockoutState(failedAttempts: Int, lockoutCount: Int, lockoutUntilMs: Long) =
+        edit {
+            it[Keys.APP_LOCK_FAILED_ATTEMPTS] = failedAttempts.coerceAtLeast(0)
+            it[Keys.APP_LOCK_LOCKOUT_COUNT] = lockoutCount.coerceAtLeast(0)
+            it[Keys.APP_LOCK_LOCKOUT_UNTIL_MS] = lockoutUntilMs.coerceAtLeast(0L)
+        }
+
+    /** Clears the lockout budget (successful unlock). */
+    suspend fun clearAppLockLockout() = edit {
+        it.remove(Keys.APP_LOCK_FAILED_ATTEMPTS)
+        it.remove(Keys.APP_LOCK_LOCKOUT_COUNT)
+        it.remove(Keys.APP_LOCK_LOCKOUT_UNTIL_MS)
+    }
+
     suspend fun setCookiePayload(payload: String?) = edit {
         if (payload.isNullOrBlank()) it.remove(Keys.COOKIE_PAYLOAD) else it[Keys.COOKIE_PAYLOAD] = payload
     }
@@ -311,6 +381,14 @@ class SettingsDataStore @Inject constructor(
         edit { it[Keys.ONLY_WHILE_CHARGING] = enabled }
 
     suspend fun setMinFreeStorageMb(mb: Long) = edit { it[Keys.MIN_FREE_STORAGE_MB] = mb.coerceAtLeast(50) }
+
+    suspend fun setCacheLocationMode(mode: com.vertex.dm.core.common.cache.CacheLocationMode) =
+        edit { it[Keys.CACHE_LOCATION_MODE] = mode.name }
+
+    suspend fun setCacheLocationCustomPath(path: String?) = edit {
+        if (path == null) it.remove(Keys.CACHE_LOCATION_CUSTOM_PATH)
+        else it[Keys.CACHE_LOCATION_CUSTOM_PATH] = path
+    }
     suspend fun setClipboardSuggestion(enabled: Boolean) =
         edit { it[Keys.CLIPBOARD_SUGGESTION] = enabled }
 
@@ -328,6 +406,15 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setBufferSizeKb(kb: Int) = edit { it[Keys.BUFFER_SIZE_KB] = kb.coerceIn(8, 1024) }
     suspend fun setReduceMotion(enabled: Boolean) = edit { it[Keys.REDUCE_MOTION] = enabled }
+    suspend fun setSeedEnabled(enabled: Boolean) = edit { it[Keys.SEED_ENABLED] = enabled }
+    suspend fun setSeedRatioLimit(ratio: Float) =
+        edit { it[Keys.SEED_RATIO_LIMIT] = ratio.coerceAtLeast(0f) }
+    suspend fun setSeedTimeLimitMinutes(minutes: Long) =
+        edit { it[Keys.SEED_TIME_LIMIT_MINUTES] = minutes.coerceAtLeast(0L) }
+    suspend fun setTorrentDhtEnabled(enabled: Boolean) =
+        edit { it[Keys.TORRENT_DHT_ENABLED] = enabled }
+    suspend fun setTorrentUploadLimitBps(bps: Long) =
+        edit { it[Keys.TORRENT_UPLOAD_LIMIT_BPS] = bps.coerceAtLeast(0L) }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.settingsDataStore.edit(block)

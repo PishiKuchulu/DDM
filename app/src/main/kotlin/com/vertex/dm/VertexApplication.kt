@@ -40,11 +40,12 @@ class VertexApplication : Application(), Configuration.Provider {
         notifications.ensureChannels()
         CleanupWorker.schedule(this)
         DownloadScheduleWorker.schedule(this)
-        // Opening the app must never start downloads implicitly.
-        // Restoration only normalizes interrupted work to PAUSED; explicit user
-        // resume/start actions are required to begin network activity.
+        // The auto-resume switch is honoured here: with it on, interrupted
+        // downloads resume in the foreground service (resumeAll starts it);
+        // with it off, restoration only normalizes them to PAUSED.
         appScope.launch {
-            runCatching { restoreState(autoResumeAllowed = false) }
+            runCatching { restoreState(autoResumeAllowed = true) }
+                .onFailure { android.util.Log.w("VertexApplication", "Restore failed: ${it.message}") }
         }
     }
 }

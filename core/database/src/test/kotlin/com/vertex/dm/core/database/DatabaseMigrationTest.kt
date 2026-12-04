@@ -14,8 +14,8 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * Phase E2 migration verification: every supported upgrade path (v1→v5,
- * v2→v5, v3→v5) must migrate non-destructively — old data survives, new
+ * Phase E2 migration verification: every supported upgrade path (v1→v7,
+ * v2→v7, v3→v7, v4→v7, v5→v7, v6→v7) must migrate non-destructively — old data survives, new
  * columns receive valid defaults, and Room's post-migration schema
  * validation passes (otherwise Room itself throws).
  *
@@ -109,6 +109,110 @@ class DatabaseMigrationTest {
         return dbFile
     }
 
+    /** v5 torrent_metadata columns (v6 adds the seven columns below). */
+    private val torrentMetadataBaseCols = listOf(
+        "`download_id` INTEGER NOT NULL",
+        "`info_hash_v1` TEXT",
+        "`info_hash_v2` TEXT",
+        "`metadata_state` TEXT NOT NULL",
+        "`torrent_name` TEXT NOT NULL",
+        "`total_size_bytes` INTEGER NOT NULL",
+        "`file_count` INTEGER NOT NULL",
+        "`piece_length_bytes` INTEGER NOT NULL",
+        "`piece_count` INTEGER NOT NULL",
+        "`is_private` INTEGER NOT NULL",
+        "`trackers_json` TEXT NOT NULL",
+        "`source_uri` TEXT",
+    )
+    private val torrentMetadataV6Cols = listOf(
+        "`files_json` TEXT NOT NULL DEFAULT '[]'",
+        "`file_selection_json` TEXT DEFAULT NULL",
+        "`extra_trackers_json` TEXT NOT NULL DEFAULT '[]'",
+        "`seed_enabled` INTEGER NOT NULL DEFAULT 0",
+        "`seed_explicit` INTEGER NOT NULL DEFAULT 0",
+        "`seed_ratio_limit` REAL NOT NULL DEFAULT 0",
+        "`seed_time_limit_minutes` INTEGER NOT NULL DEFAULT 0",
+    )
+
+    private fun torrentMetadataDdl(extraCols: List<String>): String =
+        "CREATE TABLE IF NOT EXISTS `torrent_metadata` (" +
+            (torrentMetadataBaseCols + extraCols).joinToString(", ") +
+            ", PRIMARY KEY(`download_id`), " +
+            "FOREIGN KEY(`download_id`) REFERENCES `downloads`(`id`) " +
+            "ON UPDATE NO ACTION ON DELETE CASCADE)"
+
+    /** Creates a database file at a v5/v6 legacy version and runs [seed]. */
+    private fun createVersionedDb(
+        name: String,
+        version: Int,
+        seed: (SupportSQLiteDatabase) -> Unit,
+    ): File {
+        val dbFile = context.getDatabasePath(name)
+        dbFile.parentFile?.mkdirs()
+        dbFile.delete()
+
+        val configuration = androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(name)
+            .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(version) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        downloadsDdl(conflictPolicyCol, downloadKindCol, archiveExtractedCol),
+                    )
+                    db.execSQL(chunkTable); db.execSQL(chunkIndex); db.execSQL(historyTable)
+                    if (version >= 5) {
+                        db.execSQL(
+                            torrentMetadataDdl(
+                                if (version >= 6) torrentMetadataV6Cols else emptyList(),
+                            ),
+                        )
+                        if (version >= 5) {
+                            db.execSQL(
+                                "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                                    "`index_torrent_metadata_info_hash_v1` ON `torrent_metadata` (`info_hash_v1`)",
+                            )
+                            db.execSQL(
+                                "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                                    "`index_torrent_metadata_info_hash_v2` ON `torrent_metadata` (`info_hash_v2`)",
+                            )
+                        }
+                    }
+                    seed(db)
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+        helper.writableDatabase.query("SELECT 1").use { it.moveToFirst() }
+        helper.close()
+        return dbFile
+    }
+
+    /** Minimal download row insert with an explicit id, for migration seeds. */
+    private fun insertDownload(
+        db: SupportSQLiteDatabase,
+        id: Long,
+        url: String,
+        status: String,
+        isDeleted: Int = 0,
+    ) {
+        db.execSQL(
+            "INSERT INTO downloads (`id`, `url`, `download_kind`, `archive_extracted`, `final_file_name`, " +
+                "`display_name`, `mime_type`, `category`, `status`, `priority`, `save_location_uri`, " +
+                "`final_file_uri`, `total_bytes`, `downloaded_bytes`, `created_at`, `started_at`, " +
+                "`completed_at`, `last_error`, `retry_count`, `max_retries`, `connection_count`, " +
+                "`speed_limit_bytes_per_sec`, `headers_json`, `userAgent`, `referrer`, `network_policy`, " +
+                "`requires_charging`, `requires_unmetered_network`, `checksum_algorithm`, " +
+                "`expected_checksum`, `actual_checksum`, `supports_resume`, `server_supports_range`, " +
+                "`e_tag`, `last_modified`, `auto_resume_enabled`, `is_hidden`, `is_deleted`, " +
+                "`queue_order`, `error_log`) VALUES " +
+                "($id, '$url', 'DIRECT', 0, 'file.bin', 'File', " +
+                "'application/octet-stream', 'DOCS', '$status', 'NORMAL', NULL, NULL, 1000, 0, " +
+                "1700000000, NULL, NULL, NULL, 0, 3, 1, 0, NULL, NULL, NULL, 'ANY', 0, 0, NULL, " +
+                "NULL, NULL, 0, 0, NULL, NULL, 1, 0, $isDeleted, 5, NULL)",
+        )
+    }
+
     private fun seedLegacyData(db: SupportSQLiteDatabase, version: Int) {
         val kindCol = if (version >= 3) ", `download_kind`" else ""
         val kindVal = if (version >= 3) ", 'DIRECT'" else ""
@@ -174,7 +278,7 @@ class DatabaseMigrationTest {
         val db = openMigrated("migration-v1.db")
         try {
             verifyDataIntegrity(db)
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(7, db.openHelper.readableDatabase.version)
         } finally {
             db.close()
         }
@@ -185,7 +289,7 @@ class DatabaseMigrationTest {
         val db = openMigrated("migration-v2.db")
         try {
             verifyDataIntegrity(db)
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(7, db.openHelper.readableDatabase.version)
         } finally {
             db.close()
         }
@@ -196,7 +300,91 @@ class DatabaseMigrationTest {
         val db = openMigrated("migration-v3.db")
         try {
             verifyDataIntegrity(db)
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(7, db.openHelper.readableDatabase.version)
+        } finally {
+            db.close()
+        }
+    }
+
+    // AUD-604: v4 -> v5 creates the torrent_metadata table; legacy rows survive.
+
+    @Test fun `migrate from v4 preserves data and creates torrent metadata`() {
+        createLegacyDb("migration-v4.db", 4)
+        val db = openMigrated("migration-v4.db")
+        try {
+            verifyDataIntegrity(db)
+            assertEquals(7, db.openHelper.readableDatabase.version)
+        } finally {
+            db.close()
+        }
+    }
+
+    // AUD-518: v5 -> v6 adds the seven torrent columns with valid defaults.
+
+    @Test fun `migrate from v5 adds torrent columns with defaults`() {
+        createVersionedDb("migration-v5.db", 5) { db ->
+            insertDownload(db, id = 1, url = "https://legacy.example.com/torrent.bin", status = "PAUSED")
+            db.execSQL(
+                "INSERT INTO torrent_metadata (`download_id`, `info_hash_v1`, `info_hash_v2`, " +
+                    "`metadata_state`, `torrent_name`, `total_size_bytes`, `file_count`, " +
+                    "`piece_length_bytes`, `piece_count`, `is_private`, `trackers_json`, `source_uri`) VALUES " +
+                    "(1, 'aabbcc', NULL, 'READY', 'ubuntu.iso', 1000, 1, 262144, 4, 0, '[]', NULL)",
+            )
+        }
+        val db = openMigrated("migration-v5.db")
+        try {
+            assertEquals(7, db.openHelper.readableDatabase.version)
+            val meta = kotlinx.coroutines.runBlocking {
+                db.torrentMetadataDao().getByDownloadId(1)
+            } ?: throw AssertionError("Torrent metadata row did not survive migration")
+            assertEquals("ubuntu.iso", meta.torrentName)
+            assertEquals("[]", meta.filesJson)
+            assertEquals(null, meta.fileSelectionJson)
+            assertEquals("[]", meta.extraTrackersJson)
+            assertEquals(false, meta.seedEnabled)
+            assertEquals(false, meta.seedExplicit)
+            assertEquals(0f, meta.seedRatioLimit)
+            assertEquals(0L, meta.seedTimeLimitMinutes)
+        } finally {
+            db.close()
+        }
+    }
+
+    // AUD-575: v6 -> v7 collapses live duplicate URLs, keeps soft-deleted
+    // rows, and enforces the partial unique index afterwards.
+
+    @Test fun `migrate from v6 to v7 collapses duplicate urls and enforces uniqueness`() {
+        createVersionedDb("migration-v6.db", 6) { db ->
+            insertDownload(db, id = 1, url = "https://dup.example.com/file.bin", status = "PAUSED")
+            insertDownload(db, id = 2, url = "https://dup.example.com/file.bin", status = "QUEUED")
+            insertDownload(db, id = 3, url = "https://dup.example.com/file.bin", status = "COMPLETED", isDeleted = 1)
+            insertDownload(db, id = 4, url = "https://gone.example.com/old.bin", status = "COMPLETED", isDeleted = 1)
+        }
+        val db = openMigrated("migration-v6.db")
+        try {
+            assertEquals(7, db.openHelper.readableDatabase.version)
+            kotlinx.coroutines.runBlocking {
+                // Earliest live row kept; the live duplicate is gone.
+                assertTrue(db.downloadDao().getById(1) != null)
+                assertEquals(null, db.downloadDao().getById(2))
+                // Soft-deleted rows are untouched by the collapse.
+                assertTrue(db.downloadDao().getById(3) != null)
+                // A live duplicate insert now fails at the DB, not silently.
+                val duplicate = db.downloadDao().getById(1)!!.copy(id = 0)
+                val failed = runCatching { db.downloadDao().insert(duplicate) }.exceptionOrNull()
+                assertTrue(
+                    "expected SQLiteConstraintException, got $failed",
+                    failed is android.database.sqlite.SQLiteConstraintException,
+                )
+                // A soft-deleted URL can be re-added as a live row.
+                val reAdd = db.downloadDao().getById(4)!!.copy(id = 0, isDeleted = false, status = "QUEUED")
+                val newId = db.downloadDao().insert(reAdd)
+                assertTrue(newId > 0)
+                assertEquals(
+                    "https://gone.example.com/old.bin",
+                    db.downloadDao().getById(newId)?.url,
+                )
+            }
         } finally {
             db.close()
         }
@@ -205,7 +393,7 @@ class DatabaseMigrationTest {
     @Test fun `fresh install opens at current version`() {
         val db = openMigrated("fresh.db")
         try {
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(7, db.openHelper.readableDatabase.version)
             assertEquals(null, kotlinx.coroutines.runBlocking { db.downloadDao().getById(1) })
         } finally {
             db.close()
@@ -215,17 +403,17 @@ class DatabaseMigrationTest {
     @Test fun `downgrade falls back destructively by design`() {
         // Documented behavior: downgrades are not supported; the builder uses
         // fallbackToDestructiveMigrationOnDowngrade (see DatabaseModule).
-        // Simulate a future-version DB (user_version=6) and confirm it opens
-        // as an empty v4 database instead of crashing.
+        // Simulate a future-version DB (user_version=8) and confirm it opens
+        // as an empty v7 database instead of crashing.
         val dbFile = createLegacyDb("downgrade.db", 4)
-        setVersion(dbFile, 6)
+        setVersion(dbFile, 8)
         val db = Room.databaseBuilder(context, VertexDatabase::class.java, "downgrade.db")
             .addMigrations(*VertexDatabase.ALL_MIGRATIONS)
             .fallbackToDestructiveMigrationOnDowngrade()
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(5, db.openHelper.readableDatabase.version)
+            assertEquals(7, db.openHelper.readableDatabase.version)
             assertEquals(null, kotlinx.coroutines.runBlocking { db.downloadDao().getById(1) })
         } finally {
             db.close()
@@ -241,10 +429,10 @@ class DatabaseMigrationTest {
             })
             .build()
         val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
-        // Opening a lower-version file with Callback(6) runs onUpgrade and
-        // persists user_version = 5 automatically.
+        // Opening a lower-version file with Callback(version) runs onUpgrade
+        // and persists user_version = version automatically.
         helper.writableDatabase.query("SELECT 1").use { it.moveToFirst() }
-        assertEquals(6, helper.writableDatabase.version)
+        assertEquals(version, helper.writableDatabase.version)
         helper.close()
     }
 }

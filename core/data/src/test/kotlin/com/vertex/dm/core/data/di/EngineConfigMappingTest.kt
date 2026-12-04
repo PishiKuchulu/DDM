@@ -37,6 +37,9 @@ class EngineConfigMappingTest {
             defaultMaxRetries = 7,
             connectTimeoutSeconds = 45,
             readTimeoutSeconds = 90,
+            seedEnabled = true,
+            seedRatioLimit = 2.5f,
+            seedTimeLimitMinutes = 120L,
         )
 
         val config = prefs.toEngineConfig()
@@ -58,6 +61,17 @@ class EngineConfigMappingTest {
         assertEquals(7, config.defaultMaxRetries)
         assertEquals(45, config.connectTimeoutSeconds)
         assertEquals(90, config.readTimeoutSeconds)
+        assertEquals(true, config.seedEnabled)
+        com.google.common.truth.Truth.assertThat(config.seedRatioLimit).isEqualTo(2.5f)
+        assertEquals(120L, config.seedTimeLimitMinutes)
+    }
+
+    @Test
+    fun `seeding is off by default`() {
+        val config = UserPreferences().toEngineConfig()
+        assertEquals(false, config.seedEnabled)
+        com.google.common.truth.Truth.assertThat(config.seedRatioLimit).isEqualTo(0f)
+        assertEquals(0L, config.seedTimeLimitMinutes)
     }
 
     @Test

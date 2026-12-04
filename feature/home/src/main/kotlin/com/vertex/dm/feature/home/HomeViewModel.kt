@@ -13,6 +13,7 @@ import com.vertex.dm.core.data.repository.SettingsRepository
 import com.vertex.dm.core.network.NetworkMonitor
 import com.vertex.dm.core.storage.StorageManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -65,6 +66,7 @@ data class HomeUiState(
 
 sealed interface HomeEvent {
     data class ShowMessage(val messageRes: Int) : HomeEvent
+    data class CopyToClipboard(val text: String) : HomeEvent
 }
 
 @HiltViewModel
@@ -127,22 +129,47 @@ class HomeViewModel @Inject constructor(
         // Keep free-space roughly fresh (cheap stat call).
         viewModelScope.launch {
             while (true) {
-                freeBytes.value = storageManager.freeBytesAtPrivateDir()
+                try {
+                    freeBytes.value = storageManager.freeBytesAtPrivateDir()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    eventsInternal.emit(
+                        HomeEvent.ShowMessage(
+                            com.vertex.dm.core.common.R.string.error_unknown,
+                        ),
+                    )
+                }
                 kotlinx.coroutines.delay(5_000)
             }
         }
     }
 
-    fun pause(id: Long) = viewModelScope.launch { control.pause(id) }
-    fun resume(id: Long) = viewModelScope.launch { control.resume(id) }
-    fun cancel(id: Long) = viewModelScope.launch { control.cancel(id) }
-    fun retry(id: Long) = viewModelScope.launch { control.retry(id) }
-    fun retryAllFailed() = viewModelScope.launch { control.retryAllFailed() }
-    fun pauseAll() = viewModelScope.launch { control.pauseAll() }
-    fun resumeAll() = viewModelScope.launch { control.resumeAll() }
-    fun moveUp(id: Long) = viewModelScope.launch { queue.moveUp(id) }
-    fun moveDown(id: Long) = viewModelScope.launch { queue.moveDown(id) }
-    fun cyclePriority(id: Long, current: DownloadPriority) = viewModelScope.launch {
+    /** Runs a control action, surfacing failures as a message instead of killing the coroutine. */
+    private fun launchCatching(block: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            eventsInternal.emit(
+                HomeEvent.ShowMessage(com.vertex.dm.core.common.R.string.error_unknown),
+            )
+        }
+    }
+
+    fun pause(id: Long) = launchCatching { control.pause(id) }
+    fun resume(id: Long) = launchCatching { control.resume(id) }
+    fun cancel(id: Long) = launchCatching { control.cancel(id) }
+    fun restart(id: Long) = launchCatching { control.restart(id) }
+    fun retry(id: Long) = launchCatching { control.retry(id) }
+    fun retryAllFailed() = launchCatching { control.retryAllFailed() }
+    fun pauseAll() = launchCatching { control.pauseAll() }
+    fun resumeAll() = launchCatching { control.resumeAll() }
+    fun moveUp(id: Long) = launchCatching { queue.moveUp(id) }
+    fun moveDown(id: Long) = launchCatching { queue.moveDown(id) }
+    fun copyLink(url: String) = launchCatching {
+        eventsInternal.emit(HomeEvent.CopyToClipboard(url))
+    }
+    fun cyclePriority(id: Long, current: DownloadPriority) = launchCatching {
         val next = when (current) {
             DownloadPriority.LOW -> DownloadPriority.NORMAL
             DownloadPriority.NORMAL -> DownloadPriority.HIGH

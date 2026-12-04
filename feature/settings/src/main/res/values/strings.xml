@@ -10,6 +10,13 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_oled">OLED black</string>
+    <string name="settings_accent">Accent</string>
+    <string name="settings_accent_orange">Orange</string>
+    <string name="settings_accent_blue">Blue</string>
+    <string name="settings_accent_green">Green</string>
+    <string name="settings_accent_violet">Violet</string>
+    <string name="settings_accent_rose">Rose</string>
+    <string name="settings_accent_teal">Teal</string>
     <string name="settings_dynamic_color">Dynamic color</string>
     <string name="settings_dynamic_color_sub">Use Material You wallpaper colors</string>
     <string name="settings_language">Language</string>
@@ -28,6 +35,17 @@
 
     <!-- Downloads -->
     <string name="settings_downloads">Downloads</string>
+    <string name="settings_torrent">BitTorrent</string>
+    <string name="settings_seed_enabled">Seed finished torrents</string>
+    <string name="settings_seed_enabled_sub">Upload completed torrents to other peers. Off by default; each torrent can override this.</string>
+    <string name="settings_seed_ratio_limit">Stop seeding at ratio (empty = unlimited)</string>
+    <string name="settings_seed_ratio_hint">0 = unlimited</string>
+    <string name="settings_seed_time_limit">Stop seeding after minutes (empty = unlimited)</string>
+    <string name="settings_seed_time_hint">0 = unlimited</string>
+    <string name="settings_torrent_dht_enabled">Enable DHT</string>
+    <string name="settings_torrent_dht_enabled_sub">Use the distributed hash table to find peers without trackers.</string>
+    <string name="settings_torrent_upload_limit">Upload speed limit (KB/s, empty = unlimited)</string>
+    <string name="settings_torrent_upload_limit_hint">0 = unlimited</string>
     <string name="settings_max_active">Max active downloads: %1$d</string>
     <string name="settings_connections">Default connections: %1$d</string>
     <string name="settings_connections_per_server">Max connections per server: %1$s</string>
@@ -93,6 +111,25 @@
     <string name="settings_only_charging_sub">Keep the battery healthy on big downloads</string>
     <string name="settings_min_free_storage">Minimum free storage (MB)</string>
     <string name="settings_min_free_storage_sub">Downloads pause when free space drops below this</string>
+    <string name="settings_cache_location">Cache location</string>
+    <string name="settings_cache_location_sub">Where temporary files (download parts, torrent work files) are stored. Applies to new downloads and torrents; running downloads keep their current folder.</string>
+    <string name="settings_cache_free">%1$s free</string>
+    <string name="settings_cache_internal">Internal</string>
+    <string name="settings_cache_external">External</string>
+    <string name="settings_cache_custom">Custom volume</string>
+    <string name="settings_cache_custom_sub">App cache on a storage volume of your choice, e.g. an SD card</string>
+    <string name="settings_cache_choose_volume">Choose volume</string>
+    <string name="settings_cache_volume_title">Choose cache volume</string>
+    <string name="settings_cache_no_volumes">No other storage volume is available on this device.</string>
+    <string name="settings_cache_no_volume">No volume chosen yet</string>
+    <string name="settings_cache_invalid">The chosen volume is no longer available — using internal storage until you pick another one.</string>
+    <string name="settings_cache_size">Cache size: %1$s</string>
+    <string name="settings_cache_size_sub">Temporary files of all downloads and torrents, across locations</string>
+    <string name="settings_cache_clear">Clear cache</string>
+    <string name="settings_cache_clear_msg">Delete temporary files of finished downloads? Files of running, paused or seeding downloads are kept.</string>
+    <string name="settings_cache_cleared">Cache cleared: %1$s freed</string>
+    <string name="settings_cache_switched">Cache location changed — %1$d folders moved, %2$d kept in place (in use)</string>
+    <string name="settings_cache_move_failed"> — %1$d folders could not be moved and stay in the old location</string>
 
     <!-- Privacy -->
     <string name="settings_privacy">Privacy</string>
@@ -141,4 +178,33 @@
     <string name="settings_pin">PIN</string>
     <string name="settings_pin_requirement">Use 6–12 digits for a stronger app lock.</string>
     <string name="settings_confirm_pin">Confirm PIN</string>
+
+    <!-- Update -->
+    <string name="settings_update">Update</string>
+    <string name="settings_update_current">Current version %1$s (build %2$d)</string>
+    <string name="settings_update_check">Check for update</string>
+    <string name="settings_update_checking">Checking for updates…</string>
+    <string name="settings_update_up_to_date">You are on the latest version.</string>
+    <string name="settings_update_available">Update available: %1$s</string>
+    <string name="settings_update_download">Download update</string>
+    <string name="settings_update_downloading">Downloading… %1$d%%</string>
+    <string name="settings_update_downloaded">Download complete — tap Install</string>
+    <string name="settings_update_install">Install</string>
+    <string name="settings_update_cancel">Cancel</string>
+    <string name="settings_update_failed">Update failed: %1$s</string>
+    <string name="settings_update_no_package">No update package for this device.</string>
+    <string name="settings_invalid_number">Enter a valid number</string>
+    <string name="settings_invalid_time">Enter a valid time as HH:MM</string>
+    <string name="settings_cookies_imported">%1$d cookie(s) imported</string>
+    <string name="settings_cookies_none">No cookies found in this file</string>
+    <string name="settings_accent_dynamic_hint">Accent follows your wallpaper colors while dynamic color is on. Turn off dynamic color to pick an accent.</string>
+    <string name="settings_weekday_mon">Mon</string>
+    <string name="settings_weekday_tue">Tue</string>
+    <string name="settings_weekday_wed">Wed</string>
+    <string name="settings_weekday_thu">Thu</string>
+    <string name="settings_weekday_fri">Fri</string>
+    <string name="settings_weekday_sat">Sat</string>
+    <string name="settings_weekday_sun">Sun</string>
+    <string name="settings_switch_on">On</string>
+    <string name="settings_switch_off">Off</string>
 </resources>

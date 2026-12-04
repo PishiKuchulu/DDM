@@ -6,6 +6,7 @@ import android.content.Context
 import android.widget.RemoteViews
 import androidx.test.core.app.ApplicationProvider
 import com.vertex.dm.R
+import com.vertex.dm.core.common.util.TimeUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -101,5 +102,25 @@ class VertexDownloadWidgetTest {
         assertTrue(context.getString(R.string.widget_idle).isNotBlank())
         assertTrue(context.getString(R.string.widget_no_active).isNotBlank())
         assertTrue(context.getString(R.string.widget_queue, 1, 2).contains("1"))
+    }
+
+    @Test fun `widget formats speed like TimeUtils`() {
+        // AUD-513 (closest achievable): the widget sets the speed view from
+        // TimeUtils.formatSpeed(speed) (VertexDownloadWidget.kt, refresh()),
+        // so the rendered speed text is exactly this function's output.
+        // The provider's refresh() itself needs Hilt-injected DAO/engine
+        // plus a placed widget id, so it cannot be driven in a unit test;
+        // what is pinned here is the value the widget renders.
+        assertEquals("2.0 KB/s", TimeUtils.formatSpeed(2048))
+        assertEquals("0 B/s", TimeUtils.formatSpeed(0))
+        val views = buildViews(
+            title = context.getString(R.string.widget_title),
+            speed = TimeUtils.formatSpeed(2048),
+            queue = context.getString(R.string.widget_queue, 1, 3),
+            name = "document.zip",
+            progressText = "47%",
+            progress = 47,
+        )
+        assertNotNull(views)
     }
 }

@@ -12,9 +12,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.URI
 import javax.inject.Inject
 
@@ -51,6 +53,10 @@ class MediaManifestDownloader @Inject constructor() {
         outputDir.mkdirs()
         val partDir = File(outputDir, "segments").apply { mkdirs() }
         var doneBytes = 0L
+        // Cumulative total across segments, checked inside the per-segment
+        // task: a batch of 16 segments must not overshoot the cap by a
+        // whole batch before any check runs.
+        val cumulativeBytes = java.util.concurrent.atomic.AtomicLong(0L)
         val partFiles = coroutineScope {
             segments.chunked(maxConcurrency.coerceIn(1, 16)).flatMap { batch ->
                 val downloaded = batch.map { seg ->
@@ -68,6 +74,11 @@ class MediaManifestDownloader @Inject constructor() {
                         } else {
                             downloadToFileWithRetry(client, seg.url, f, headers, rateLimiter, callRegistry)
                             f
+                        }.also {
+                            val running = cumulativeBytes.addAndGet(it.length())
+                            if (running > MAX_TOTAL_BYTES) {
+                                throw IOException("Media download exceeds the ${MAX_TOTAL_BYTES / (1024 * 1024)} MiB total size limit")
+                            }
                         }
                     }
                 }.awaitAll()
@@ -105,11 +116,30 @@ class MediaManifestDownloader @Inject constructor() {
         try {
             call.execute().use { r ->
                 if (!r.isSuccessful) throw IOException("Manifest HTTP ${r.code}")
-                return r.body?.string() ?: throw IOException("Empty manifest")
+                val body = r.body ?: throw IOException("Empty manifest")
+                // Manifests are small text; cap the body so a hostile server
+                // cannot force an unbounded allocation.
+                val bytes = body.byteStream().use { readCapped(it, MAX_MANIFEST_BYTES) }
+                return bytes.toString(Charsets.UTF_8)
             }
         } finally {
             callRegistry?.remove(call)
         }
+    }
+
+    /** Reads at most [limit] bytes; throws instead of allocating more. */
+    private fun readCapped(input: InputStream, limit: Long): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > limit) throw IOException("Manifest exceeds the $limit byte limit")
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
     }
 
     private suspend fun downloadToFileWithRetry(
@@ -208,7 +238,12 @@ class MediaManifestDownloader @Inject constructor() {
         val refs = lines.filter { it.isNotBlank() && !it.startsWith("#") }
         val out = mutableListOf<Segment>()
         if (map != null) out += Segment(resolveSameHost(url, map), -1)
-        out += refs.mapIndexed { i, ref -> Segment(resolveSameHost(url, ref), i) }
+        // Enforce the cap as the list grows, not after parsing: a hostile
+        // playlist could otherwise allocate the full list before any check.
+        for ((i, ref) in refs.withIndex()) {
+            if (out.size >= MAX_SEGMENTS) throw IOException("HLS manifest exceeds the $MAX_SEGMENTS segment limit")
+            out += Segment(resolveSameHost(url, ref), i)
+        }
         return out.mapIndexed { i, seg -> seg.copy(index = i) }
     }
 
@@ -250,6 +285,7 @@ class MediaManifestDownloader @Inject constructor() {
                 val t = s.getAttribute("t").toLongOrNull() ?: currentTime
                 val r = s.getAttribute("r").toIntOrNull() ?: 0
                 if (r < -1) throw IOException("Invalid DASH SegmentTimeline repeat")
+                if (d <= 0) throw IOException("Invalid DASH SegmentTimeline duration")
                 val repeats = if (r >= 0) r + 1 else {
                     // r=-1 repeats until the next explicit t, or until the
                     // presentation duration when this is the last S element.
@@ -298,6 +334,8 @@ class MediaManifestDownloader @Inject constructor() {
     companion object {
         /** Hard bounds against hostile manifests expanding without limit. */
         const val MAX_SEGMENTS = 10_000
+        /** Manifest text cap (HLS playlist / DASH MPD). */
+        const val MAX_MANIFEST_BYTES = 2L * 1024 * 1024
         const val MAX_TOTAL_BYTES = 4L * 1024 * 1024 * 1024
         const val MAX_MASTER_DEPTH = 5
 

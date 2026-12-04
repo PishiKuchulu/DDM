@@ -3,14 +3,22 @@ package com.vertex.dm.feature.details
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -25,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -39,10 +48,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
+import com.vertex.dm.core.data.domain.usecase.VerifyChecksumUseCase
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,6 +87,13 @@ fun DownloadDetailsScreen(
     viewModel: DownloadDetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val torrentMetadata by viewModel.torrentMetadata.collectAsStateWithLifecycle()
+    val torrentFiles by viewModel.torrentFiles.collectAsStateWithLifecycle()
+    val fileSelections by viewModel.fileSelections.collectAsStateWithLifecycle()
+    val fileProgress by viewModel.fileProgress.collectAsStateWithLifecycle()
+    val trackers by viewModel.trackers.collectAsStateWithLifecycle()
+    val seedSnapshot by viewModel.seedSnapshot.collectAsStateWithLifecycle()
+    val verifying by viewModel.verifying.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -75,6 +101,7 @@ fun DownloadDetailsScreen(
     val copiedMsg = stringResource(R.string.details_copied)
     val checksumOk = stringResource(R.string.details_checksum_ok)
     val checksumFail = stringResource(R.string.details_checksum_fail)
+    val checksumUnavailable = stringResource(R.string.details_checksum_unavailable)
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
@@ -90,10 +117,26 @@ fun DownloadDetailsScreen(
 
                 DetailsEvent.Deleted -> onBack()
                 is DetailsEvent.ChecksumVerified -> {
-                    snackbar.showSnackbar(if (event.match) checksumOk else checksumFail)
+                    snackbar.showSnackbar(
+                        when (event.result) {
+                            is VerifyChecksumUseCase.Result.Match -> checksumOk
+                            is VerifyChecksumUseCase.Result.Mismatch -> checksumFail
+                            VerifyChecksumUseCase.Result.FileUnavailable -> checksumUnavailable
+                        },
+                    )
                 }
 
-                is DetailsEvent.OpenFailed -> Unit
+                is DetailsEvent.OpenFailed -> {
+                    snackbar.showSnackbar(context.getString(event.messageRes))
+                }
+                is DetailsEvent.Error -> {
+                    snackbar.showSnackbar(context.getString(event.messageRes))
+                }
+                DetailsEvent.TrackerInvalid -> {
+                    snackbar.showSnackbar(
+                        context.getString(R.string.details_tracker_invalid),
+                    )
+                }
             }
         }
     }
@@ -129,7 +172,10 @@ fun DownloadDetailsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         when (val s = state) {
-            DetailsUiState.Loading -> Unit
+            DetailsUiState.Loading -> Box(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator() }
             DetailsUiState.NotFound -> EmptyState(
                 title = stringResource(R.string.details_not_found),
                 message = stringResource(R.string.details_not_found_msg),
@@ -137,13 +183,29 @@ fun DownloadDetailsScreen(
 
             is DetailsUiState.Ready -> DetailsContent(
                 download = s.download,
+                torrentMetadata = torrentMetadata,
+                torrentFiles = torrentFiles,
+                fileSelections = fileSelections,
+                fileProgress = fileProgress,
+                trackers = trackers,
+                seedSnapshot = seedSnapshot,
                 onPause = viewModel::pause,
                 onResume = viewModel::resume,
+                onCancel = viewModel::cancel,
+                onOpenFailed = { viewModel.openFailed(R.string.details_open_failed) },
                 onRestart = viewModel::restart,
                 onRetry = viewModel::retry,
+                onSpeedLimitChange = viewModel::setSpeedLimit,
                 onCopyLink = viewModel::copyLink,
                 onCopyPath = viewModel::copyPath,
                 onVerify = viewModel::verifyChecksum,
+                verifying = verifying,
+                onFileWantedChange = viewModel::setFileWanted,
+                onFilePriorityChange = viewModel::setFilePriority,
+                onAddTracker = viewModel::addTracker,
+                onRemoveTracker = viewModel::removeTracker,
+                onSeedEnabledChange = viewModel::setSeedEnabled,
+                onSeedLimitsChange = viewModel::setSeedLimits,
                 modifier = Modifier.padding(padding),
             )
         }
@@ -178,20 +240,36 @@ fun DownloadDetailsScreen(
 @Composable
 private fun DetailsContent(
     download: com.vertex.dm.core.data.model.Download,
+    torrentMetadata: com.vertex.dm.core.database.entity.TorrentMetadataEntity?,
+    torrentFiles: List<com.vertex.dm.core.torrent.model.TorrentFileDescriptor>,
+    fileSelections: Map<Int, com.vertex.dm.core.torrent.model.TorrentFilePriority>,
+    fileProgress: List<com.vertex.dm.core.torrent.engine.TorrentEngine.FileProgress>,
+    trackers: List<String>,
+    seedSnapshot: com.vertex.dm.core.torrent.engine.TorrentEngine.SeedSnapshot?,
     onPause: () -> Unit,
     onResume: () -> Unit,
+    onCancel: () -> Unit,
+    onOpenFailed: () -> Unit,
     onRestart: () -> Unit,
     onRetry: () -> Unit,
+    onSpeedLimitChange: (Int) -> Unit,
     onCopyLink: (String) -> Unit,
     onCopyPath: (String) -> Unit,
     onVerify: (String, String) -> Unit,
+    verifying: Boolean,
+    onFileWantedChange: (Int, Boolean) -> Unit,
+    onFilePriorityChange: (Int, com.vertex.dm.core.torrent.model.TorrentFilePriority) -> Unit,
+    onAddTracker: (String) -> Unit,
+    onRemoveTracker: (String) -> Unit = {},
+    onSeedEnabledChange: (Boolean) -> Unit,
+    onSeedLimitsChange: (Float, Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val statusColor = statusColorFor(download.status)
     val context = LocalContext.current
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().imePadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp,
@@ -243,7 +321,10 @@ private fun DetailsContent(
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        download.isActive -> OutlinedButton(onClick = onPause) {
+                        download.isActive -> OutlinedButton(
+                            onClick = onPause,
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
                             Icon(Icons.Outlined.Pause, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(CommonR.string.action_pause))
@@ -252,21 +333,41 @@ private fun DetailsContent(
                         download.status == DownloadStatus.PAUSED ||
                             download.status == DownloadStatus.QUEUED ||
                             download.status.isWaiting -> {
-                            Button(onClick = onResume) {
+                            Button(
+                                onClick = onResume,
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
                                 Icon(Icons.Outlined.PlayArrow, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(CommonR.string.action_resume))
                             }
                         }
 
-                        download.isFailed -> Button(onClick = onRetry) {
+                        download.isFailed -> Button(
+                            onClick = onRetry,
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
                             Icon(Icons.Outlined.Refresh, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(CommonR.string.action_retry))
                         }
                     }
-                    OutlinedButton(onClick = onRestart) {
+                    OutlinedButton(
+                        onClick = onRestart,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
                         Text(stringResource(CommonR.string.action_restart))
+                    }
+                    val canCancel = download.isActive || download.status.isWaiting ||
+                        download.status == DownloadStatus.PAUSED ||
+                        download.status == DownloadStatus.QUEUED || download.isFailed
+                    if (canCancel) {
+                        OutlinedButton(
+                            onClick = onCancel,
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Text(stringResource(CommonR.string.action_cancel))
+                        }
                     }
                 }
             }
@@ -295,11 +396,15 @@ private fun DetailsContent(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Spacer(Modifier.height(10.dp))
+                    val speedGraphDesc = stringResource(R.string.details_speed_graph_desc)
                     Sparkline(
                         samples = download.speedSamples,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(80.dp),
+                            .height(80.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = speedGraphDesc
+                            },
                     )
                 }
             }
@@ -360,6 +465,65 @@ private fun DetailsContent(
             }
         }
 
+        // Per-download speed limit; meaningless once finished.
+        if (!download.isCompleted) {
+            item {
+                SpeedLimitSection(
+                    speedLimitBps = download.speedLimitBps,
+                    onSpeedLimitChange = onSpeedLimitChange,
+                )
+            }
+        }
+
+        // Torrent files, trackers and seeding. The file list only exists once
+        // the engine has resolved the torrent metadata, so show a pending
+        // note instead of silently omitting the section for magnets.
+        if (download.kind == com.vertex.dm.core.common.DownloadKind.TORRENT) {
+            if (torrentFiles.isNotEmpty()) {
+                item {
+                    TorrentFilesSection(
+                        files = torrentFiles,
+                        selections = fileSelections,
+                        progress = fileProgress,
+                        onWantedChange = onFileWantedChange,
+                        onPriorityChange = onFilePriorityChange,
+                    )
+                }
+            } else {
+                item {
+                    VertexCard {
+                        Text(
+                            stringResource(R.string.details_torrent_files),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.details_torrent_files_pending),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            item {
+                TorrentTrackersSection(
+                    trackers = trackers,
+                    onAddTracker = onAddTracker,
+                    onRemoveTracker = onRemoveTracker,
+                )
+            }
+            if (download.isCompleted && torrentMetadata != null) {
+                item {
+                    TorrentSeedSection(
+                        metadata = torrentMetadata,
+                        snapshot = seedSnapshot,
+                        onSeedEnabledChange = onSeedEnabledChange,
+                        onSeedLimitsChange = onSeedLimitsChange,
+                    )
+                }
+            }
+        }
+
         // Error log
         if (!download.errorLog.isNullOrBlank() || download.lastError != null) {
             item {
@@ -389,6 +553,7 @@ private fun DetailsContent(
                     expectedChecksum = download.expectedChecksum,
                     algorithm = download.checksumAlgorithm ?: "SHA-256",
                     onVerify = onVerify,
+                    verifying = verifying,
                 )
             }
         }
@@ -411,19 +576,21 @@ private fun DetailsContent(
                         }
                         TextButton(onClick = {
                             val shareableUri = shareableUri(context, uri)
-                            if (shareableUri != null) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(
-                                                shareableUri,
-                                                download.mimeType ?: "*/*",
-                                            )
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        },
-                                    )
-                                }
+                            if (shareableUri == null) {
+                                onOpenFailed()
+                                return@TextButton
                             }
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(
+                                            shareableUri,
+                                            download.mimeType ?: "*/*",
+                                        )
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    },
+                                )
+                            }.onFailure { onOpenFailed() }
                         }) { Text(stringResource(CommonR.string.action_open)) }
                     }
                 }
@@ -431,6 +598,418 @@ private fun DetailsContent(
         }
     }
 }
+
+@Composable
+private fun SpeedLimitSection(
+    speedLimitBps: Long,
+    onSpeedLimitChange: (Int) -> Unit,
+) {
+    // Commits on Done / focus loss only: intermediate keystrokes (including a
+    // transient blank while editing) never reach the live limiter, and a
+    // blank field restores the committed value instead of mapping to 0.
+    val committedText = if (speedLimitBps == 0L) "" else (speedLimitBps / 1024).toString()
+    var speedText by remember(speedLimitBps) { mutableStateOf(committedText) }
+    var error by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    fun commit() {
+        if (speedText.isBlank()) {
+            speedText = committedText
+            error = false
+            return
+        }
+        val parsed = speedText.toIntOrNull()
+        if (parsed == null || parsed < 0) {
+            error = true
+            return
+        }
+        error = false
+        onSpeedLimitChange(parsed)
+        focusManager.clearFocus()
+    }
+    VertexCard {
+        Text(
+            stringResource(R.string.details_speed_limit_title),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = speedText,
+            onValueChange = {
+                speedText = it
+                error = false
+            },
+            label = { Text(stringResource(R.string.details_speed_limit)) },
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (error) R.string.details_invalid_number
+                        else R.string.details_speed_limit_hint,
+                    ),
+                )
+            },
+            isError = error,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commit() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.isFocused && speedText != committedText) commit() },
+            singleLine = true,
+        )
+    }
+}
+
+@Composable
+private fun TorrentFilesSection(
+    files: List<com.vertex.dm.core.torrent.model.TorrentFileDescriptor>,
+    selections: Map<Int, com.vertex.dm.core.torrent.model.TorrentFilePriority>,
+    progress: List<com.vertex.dm.core.torrent.engine.TorrentEngine.FileProgress>,
+    onWantedChange: (Int, Boolean) -> Unit,
+    onPriorityChange: (Int, com.vertex.dm.core.torrent.model.TorrentFilePriority) -> Unit,
+) {
+    val shown = files.take(MAX_TORRENT_FILES_SHOWN)
+    val progressByIndex = progress.associateBy { it.index }
+    VertexCard {
+        Text(
+            stringResource(R.string.details_torrent_files),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        if (files.size > shown.size) {
+            Text(
+                stringResource(R.string.details_torrent_files_count, shown.size, files.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        shown.forEach { file ->
+            val priority = selections[file.index]
+                ?: com.vertex.dm.core.torrent.model.TorrentFilePriority.NORMAL
+            val wanted = priority != com.vertex.dm.core.torrent.model.TorrentFilePriority.SKIP
+            val done = progressByIndex[file.index]
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                androidx.compose.material3.Checkbox(
+                    checked = wanted,
+                    onCheckedChange = { onWantedChange(file.index, it) },
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = file.path.substringAfterLast('/'),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = if (done != null && file.sizeBytes > 0) {
+                            "${TimeUtils.formatBytes(done.doneBytes)} / " +
+                                TimeUtils.formatBytes(file.sizeBytes)
+                        } else {
+                            TimeUtils.formatBytes(file.sizeBytes)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                PriorityMenu(
+                    priority = priority,
+                    enabled = wanted,
+                    onPriorityChange = { onPriorityChange(file.index, it) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PriorityMenu(
+    priority: com.vertex.dm.core.torrent.model.TorrentFilePriority,
+    enabled: Boolean,
+    onPriorityChange: (com.vertex.dm.core.torrent.model.TorrentFilePriority) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        OutlinedButton(
+            onClick = { expanded = true },
+            enabled = enabled,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 8.dp,
+                vertical = 0.dp,
+            ),
+        ) {
+            Text(
+                text = stringResource(
+                    when (priority) {
+                        com.vertex.dm.core.torrent.model.TorrentFilePriority.SKIP ->
+                            R.string.details_priority_skip
+                        com.vertex.dm.core.torrent.model.TorrentFilePriority.LOW ->
+                            R.string.details_priority_low
+                        com.vertex.dm.core.torrent.model.TorrentFilePriority.NORMAL ->
+                            R.string.details_priority_normal
+                        com.vertex.dm.core.torrent.model.TorrentFilePriority.HIGH ->
+                            R.string.details_priority_high
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            com.vertex.dm.core.torrent.model.TorrentFilePriority.entries.forEach { option ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                when (option) {
+                                    com.vertex.dm.core.torrent.model.TorrentFilePriority.SKIP ->
+                                        R.string.details_priority_skip
+                                    com.vertex.dm.core.torrent.model.TorrentFilePriority.LOW ->
+                                        R.string.details_priority_low
+                                    com.vertex.dm.core.torrent.model.TorrentFilePriority.NORMAL ->
+                                        R.string.details_priority_normal
+                                    com.vertex.dm.core.torrent.model.TorrentFilePriority.HIGH ->
+                                        R.string.details_priority_high
+                                },
+                            ),
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onPriorityChange(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TorrentTrackersSection(
+    trackers: List<String>,
+    onAddTracker: (String) -> Unit,
+    onRemoveTracker: (String) -> Unit,
+) {
+    var trackerText by remember { mutableStateOf("") }
+    VertexCard {
+        Text(
+            stringResource(R.string.details_trackers),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Spacer(Modifier.height(8.dp))
+        if (trackers.isEmpty()) {
+            Text(
+                stringResource(R.string.details_trackers_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            trackers.forEach { tracker ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                ) {
+                    Text(
+                        text = tracker,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                        ),
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { onRemoveTracker(tracker) }) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = stringResource(R.string.details_tracker_remove),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = trackerText,
+                onValueChange = { trackerText = it },
+                label = { Text(stringResource(R.string.details_tracker_add)) },
+                placeholder = { Text(stringResource(R.string.details_tracker_hint)) },
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = {
+                val url = trackerText.trim()
+                if (url.isNotEmpty()) {
+                    onAddTracker(url)
+                    trackerText = ""
+                }
+            }) {
+                Text(stringResource(R.string.details_tracker_add_button))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TorrentSeedSection(
+    metadata: com.vertex.dm.core.database.entity.TorrentMetadataEntity,
+    snapshot: com.vertex.dm.core.torrent.engine.TorrentEngine.SeedSnapshot?,
+    onSeedEnabledChange: (Boolean) -> Unit,
+    onSeedLimitsChange: (Float, Long) -> Unit,
+) {
+    val ratioCommitted =
+        if (metadata.seedRatioLimit > 0f) metadata.seedRatioLimit.toString() else ""
+    val timeCommitted =
+        if (metadata.seedTimeLimitMinutes > 0L) metadata.seedTimeLimitMinutes.toString() else ""
+    var ratioText by remember(metadata.seedRatioLimit) { mutableStateOf(ratioCommitted) }
+    var timeText by remember(metadata.seedTimeLimitMinutes) { mutableStateOf(timeCommitted) }
+    var limitsError by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    // Commits on Done / focus loss only: a blank field restores the persisted
+    // value instead of mapping to 0, and editing never restarts the live
+    // libtorrent seed session per keystroke.
+    fun commitLimits() {
+        val ratio = if (ratioText.isBlank()) {
+            metadata.seedRatioLimit
+        } else {
+            ratioText.toFloatOrNull()
+        }
+        val time = if (timeText.isBlank()) {
+            metadata.seedTimeLimitMinutes
+        } else {
+            timeText.toLongOrNull()
+        }
+        if (ratio == null || ratio < 0f || time == null || time < 0L) {
+            limitsError = true
+            return
+        }
+        limitsError = false
+        onSeedLimitsChange(ratio, time)
+        focusManager.clearFocus()
+    }
+    val seeding = snapshot != null || metadata.seedEnabled
+    val seedStateDescription = stringResource(
+        if (seeding) R.string.details_yes else R.string.details_no,
+    )
+    VertexCard {
+        Text(
+            stringResource(R.string.details_seed_title),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            stringResource(R.string.details_seed_sub),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = seeding,
+                    role = Role.Switch,
+                    onValueChange = onSeedEnabledChange,
+                )
+                .semantics { stateDescription = seedStateDescription },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.details_seed_enable),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.Switch(
+                checked = seeding,
+                onCheckedChange = null,
+            )
+        }
+        if (snapshot != null) {
+            InfoRow(
+                label = stringResource(R.string.details_seed_upload_rate),
+                value = TimeUtils.formatSpeed(snapshot.uploadRateBps),
+            )
+            InfoRow(
+                label = stringResource(R.string.details_seed_ratio),
+                value = snapshot.ratio?.let { "%.2f".format(it) }
+                    ?: stringResource(R.string.details_unknown),
+            )
+            InfoRow(
+                label = stringResource(R.string.details_seed_duration),
+                value = TimeUtils.formatEta(snapshot.seedingDurationSeconds),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = ratioText,
+            onValueChange = {
+                ratioText = it
+                limitsError = false
+            },
+            label = { Text(stringResource(R.string.details_seed_ratio_limit)) },
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (limitsError) R.string.details_invalid_number
+                        else R.string.details_seed_ratio_hint,
+                    ),
+                )
+            },
+            isError = limitsError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commitLimits() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused &&
+                        (ratioText != ratioCommitted || timeText != timeCommitted)
+                    ) commitLimits()
+                },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = timeText,
+            onValueChange = {
+                timeText = it
+                limitsError = false
+            },
+            label = { Text(stringResource(R.string.details_seed_time_limit)) },
+            supportingText = {
+                Text(
+                    stringResource(
+                        if (limitsError) R.string.details_invalid_number
+                        else R.string.details_seed_time_hint,
+                    ),
+                )
+            },
+            isError = limitsError,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { commitLimits() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (!it.isFocused &&
+                        (ratioText != ratioCommitted || timeText != timeCommitted)
+                    ) commitLimits()
+                },
+            singleLine = true,
+        )
+    }
+}
+
+private const val MAX_TORRENT_FILES_SHOWN = 100
 
 @Composable
 private fun InfoRow(label: String, value: String) {
@@ -469,6 +1048,7 @@ private fun CollapsibleInfoRow(label: String, value: String) {
                 text = if (expanded) value else value.take(40) + "…",
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontFamily = FontFamily.Monospace,
+                    textDirection = TextDirection.Ltr,
                 ),
                 modifier = Modifier.weight(0.6f),
                 maxLines = if (expanded) 6 else 1,

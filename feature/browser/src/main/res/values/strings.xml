@@ -7,4 +7,9 @@
     <string name="browser_file_detected">Direct file link detected</string>
     <string name="browser_download">Download with Vertex</string>
     <string name="browser_note">Vertex downloads only direct file links. Protected, paid or DRM content is not supported.</string>
+    <string name="browser_address_hint">Enter a web address</string>
+    <string name="browser_page_error">Page failed to load</string>
+    <string name="browser_ssl_error">The connection is not secure (SSL error). Loading was blocked.</string>
+    <string name="browser_http_error">Page returned HTTP %1$d</string>
+    <string name="browser_clear">Clear</string>
 </resources>

@@ -26,8 +26,8 @@ android {
         applicationId = "com.vertex.dm"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "1.12.0"
+        versionCode = 27
+        versionName = "1.12.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -60,6 +60,20 @@ android {
         }
         debug {
             isMinifyEnabled = false
+        }
+    }
+
+    // Per-ABI APK splits (next version): the universal APK is ~51 MB because
+    // libjlibtorrent (~10-13 MB per ABI) is bundled for all 4 ABIs. Split APKs
+    // are ~15 MB each. No versionCode override: all splits keep the same
+    // versionCode (local/GitHub distribution, not Play Store; the in-app
+    // updater compares the release tag's semantic version with versionName).
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = false
         }
     }
 

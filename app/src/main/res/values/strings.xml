@@ -61,11 +61,25 @@
     <string name="biometric_prompt_subtitle">Authenticate to view your downloads</string>
     <string name="biometric_prompt_negative">Use PIN</string>
 
-    <string name="widget_title">Dragon Downloads</string>
-    <string name="widget_speed">0 B/s</string>
+    <string name="widget_title">Dragon Downloads</string>    <string name="widget_speed">0 B/s</string>
     <string name="widget_queue">%1$d active • %2$d queued</string>
     <string name="widget_no_active">No active download</string>
     <string name="widget_idle">Ready</string>
+
+    <!-- In-app update -->
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_sub">A new version is ready</string>
+    <string name="update_current">Current</string>
+    <string name="update_new">New</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_downloaded">Download complete — tap Install</string>
+    <string name="update_download">Download update</string>
+    <string name="update_install">Install</string>
+    <string name="update_later">Later</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_retry">Retry</string>
+    <string name="update_close">Close</string>
+    <string name="update_failed_title">Update failed</string>
     <string name="widget_locked">Downloads hidden while app lock is enabled</string>
     <string name="widget_pause_resume">Pause or resume all downloads</string>
     <string name="widget_description">Glanceable download speed and queue controls</string>

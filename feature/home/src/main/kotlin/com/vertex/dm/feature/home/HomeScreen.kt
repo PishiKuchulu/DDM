@@ -8,10 +8,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
@@ -64,6 +68,26 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val copiedMsg = stringResource(R.string.home_copied)
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is HomeEvent.ShowMessage -> snackbar.showSnackbar(context.getString(event.messageRes))
+                is HomeEvent.CopyToClipboard -> {
+                    val clipboard = context.getSystemService(
+                        android.content.ClipboardManager::class.java,
+                    )
+                    clipboard?.setPrimaryClip(
+                        android.content.ClipData.newPlainText("Vertex", event.text),
+                    )
+                    snackbar.showSnackbar(copiedMsg)
+                }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -87,37 +111,45 @@ fun HomeScreen(
                 text = { Text(stringResource(R.string.home_add_download)) },
             )
         },
+        snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
     ) { padding ->
+        val active = state.filtered(state.active)
+        val waiting = state.filtered(state.waiting)
+        val queued = state.filtered(state.queued)
+        val failed = state.filtered(state.failed)
+        val paused = state.filtered(state.paused)
+        val recent = if (state.query.isBlank()) {
+            state.filtered(state.recentCompleted)
+        } else {
+            state.filtered(state.completed)
+        }
+
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
             contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(VertexSpacing.sm),
         ) {
             item { HomeSearchAndFilters(state, viewModel::setQuery, viewModel::setFilter) }
-            item { SpeedHeader(state, viewModel::pauseAll, viewModel::resumeAll) }
-            if (!state.networkStatus.isOnline) item { OfflineBanner() }
-
-            val active = state.filtered(state.active)
-            val waiting = state.filtered(state.waiting)
-            val queued = state.filtered(state.queued)
-            val failed = state.filtered(state.failed)
-            val paused = state.filtered(state.paused)
-            val recent = if (state.query.isBlank()) {
-                state.filtered(state.recentCompleted)
-            } else {
-                state.filtered(state.completed)
+            item {
+                SpeedHeader(
+                    state,
+                    viewModel::pauseAll,
+                    viewModel::resumeAll,
+                    canResumeAll = paused.isNotEmpty() || waiting.isNotEmpty(),
+                )
             }
+            if (!state.networkStatus.isOnline) item { OfflineBanner() }
 
             if (active.isNotEmpty()) {
                 item { VertexSectionHeader(stringResource(R.string.home_section_active)) }
                 items(active, key = { "active_${it.id}" }) { d ->
-                    DownloadCard(d, { viewModel.pause(d.id) }, { viewModel.resume(d.id) }, { viewModel.cancel(d.id) }, { onOpenDetails(d.id) })
+                    DownloadCard(d, { viewModel.pause(d.id) }, { viewModel.resume(d.id) }, { viewModel.cancel(d.id) }, { onOpenDetails(d.id) }, onRestart = { viewModel.restart(d.id) }, onCopyLink = { viewModel.copyLink(d.url) })
                 }
             }
             if (waiting.isNotEmpty()) {
                 item { VertexSectionHeader(stringResource(R.string.home_section_waiting)) }
                 items(waiting, key = { "waiting_${it.id}" }) { d ->
-                    DownloadCard(d, { viewModel.pause(d.id) }, { viewModel.resume(d.id) }, { viewModel.cancel(d.id) }, { onOpenDetails(d.id) })
+                    DownloadCard(d, { viewModel.pause(d.id) }, { viewModel.resume(d.id) }, { viewModel.cancel(d.id) }, { onOpenDetails(d.id) }, onRestart = { viewModel.restart(d.id) }, onCopyLink = { viewModel.copyLink(d.url) })
                 }
             }
             if (queued.isNotEmpty()) {
@@ -137,19 +169,19 @@ fun HomeScreen(
                     )
                 }
                 items(failed, key = { "failed_${it.id}" }) { d ->
-                    DownloadCard(d, {}, { viewModel.retry(d.id) }, { viewModel.cancel(d.id) }, { onOpenDetails(d.id) })
+                    DownloadCard(d, {}, { viewModel.retry(d.id) }, { viewModel.cancel(d.id) }, { onOpenDetails(d.id) }, onRestart = { viewModel.restart(d.id) }, onCopyLink = { viewModel.copyLink(d.url) })
                 }
             }
             if (paused.isNotEmpty()) {
                 item { VertexSectionHeader(stringResource(R.string.home_section_paused)) }
                 items(paused, key = { "paused_${it.id}" }) { d ->
-                    DownloadCard(d, {}, { viewModel.resume(d.id) }, { viewModel.cancel(d.id) }, { onOpenDetails(d.id) })
+                    DownloadCard(d, {}, { viewModel.resume(d.id) }, { viewModel.cancel(d.id) }, { onOpenDetails(d.id) }, onRestart = { viewModel.restart(d.id) }, onCopyLink = { viewModel.copyLink(d.url) })
                 }
             }
             if (recent.isNotEmpty()) {
                 item { VertexSectionHeader(stringResource(R.string.home_section_recent)) }
                 items(recent, key = { "recent_${it.id}" }) { d ->
-                    DownloadCard(d, {}, {}, {}, { onOpenDetails(d.id) })
+                    DownloadCard(d, {}, {}, {}, { onOpenDetails(d.id) }, onRestart = { viewModel.restart(d.id) }, onCopyLink = { viewModel.copyLink(d.url) })
                 }
             }
             if (!state.loading && active.isEmpty() && waiting.isEmpty() && queued.isEmpty() && failed.isEmpty() && paused.isEmpty() && recent.isEmpty()) item { EmptyState(stringResource(R.string.home_empty_title), message = stringResource(R.string.home_empty_message)) }
@@ -187,6 +219,7 @@ private fun HomeSearchAndFilters(
                     selected = state.filter == filter,
                     onClick = { onFilterChange(filter) },
                     label = { Text(filterLabel(filter)) },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 )
             }
         }
@@ -204,7 +237,12 @@ private fun filterLabel(filter: HomeFilter): String = when (filter) {
 }
 
 @Composable
-private fun SpeedHeader(state: HomeUiState, onPauseAll: () -> Unit, onResumeAll: () -> Unit) {
+private fun SpeedHeader(
+    state: HomeUiState,
+    onPauseAll: () -> Unit,
+    onResumeAll: () -> Unit,
+    canResumeAll: Boolean,
+) {
     VertexCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = VertexSpacing.md),
         contentPadding = PaddingValues(VertexSpacing.lg),
@@ -216,14 +254,20 @@ private fun SpeedHeader(state: HomeUiState, onPauseAll: () -> Unit, onResumeAll:
             }
             if (state.anyActive) {
                 androidx.compose.material3.FilledTonalIconButton(onClick = onPauseAll) { Icon(Icons.Outlined.Pause, stringResource(CommonR.string.action_pause_all)) }
-            } else {
+            } else if (canResumeAll) {
                 androidx.compose.material3.FilledIconButton(onClick = onResumeAll) { Icon(Icons.Outlined.PlayArrow, stringResource(CommonR.string.action_resume_all)) }
             }
         }
         Spacer(Modifier.height(VertexSpacing.sm))
+        val speedGraphDesc = stringResource(R.string.home_speed_graph_desc)
         Sparkline(
             samples = state.active.flatMap { it.speedSamples.takeLast(30) }.takeLast(60).ifEmpty { List(60) { 0L } },
-            modifier = Modifier.fillMaxWidth().height(44.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = speedGraphDesc
+                },
         )
         Spacer(Modifier.height(VertexSpacing.sm))
         Row(horizontalArrangement = Arrangement.spacedBy(VertexSpacing.xs)) {

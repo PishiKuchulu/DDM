@@ -116,6 +116,11 @@ class ChunkDownloadTask(
                         if (actualStart != null && actualStart != rangeStart) {
                             return Outcome.RestartFromZero
                         }
+                        if (actualStart == null && rangeStart > 0) {
+                            // A 206 without Content-Range cannot be trusted
+                            // to start at the resume offset; restart cleanly.
+                            return Outcome.RestartFromZero
+                        }
                     }
 
                     !response.isSuccessful ->

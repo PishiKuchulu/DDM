@@ -43,28 +43,24 @@ sealed class VertexError(
         override val isRetryable: Boolean get() = false
     }
 
-    class UnsupportedProtocol(val url: String) :
-        VertexError("Unsupported protocol: $url") {
-        override val isRetryable: Boolean get() = false
-    }
-
-    /** A transport kind is persisted before its execution engine is available. */
-    class UnsupportedDownloadKind(val kind: String) :
-        VertexError("Download kind is not supported by the active engine: $kind") {
-        override val isRetryable: Boolean get() = false
-    }
-
     class RangeNotSatisfiable : VertexError("Server cannot serve the requested range") {
-        override val isRetryable: Boolean get() = false
-    }
-
-    class PermissionDenied(val detail: String) : VertexError("Permission denied: $detail") {
         override val isRetryable: Boolean get() = false
     }
 
     class StorageUnavailable(val detail: String) :
         VertexError("Storage unavailable: $detail") {
-        override val isRetryable: Boolean get() = true
+        override val isRetryable: Boolean get() = false
+    }
+
+    /** TLS failure (bad certificate, handshake failure): retrying cannot fix it. */
+    class SslFailure(cause: Throwable? = null) : VertexError("TLS connection failed", cause) {
+        override val isRetryable: Boolean get() = false
+    }
+
+    /** Checksum configured with only one of algorithm/value, or an unknown algorithm. */
+    class InvalidChecksumConfig(val detail: String) :
+        VertexError("Invalid checksum configuration: $detail") {
+        override val isRetryable: Boolean get() = false
     }
 
     class ChecksumMismatch(val algorithm: String) :
@@ -92,12 +88,6 @@ sealed class VertexError(
     class Unknown(cause: Throwable?) : VertexError("Unexpected error", cause) {
         override val isRetryable: Boolean get() = true
     }
-
-    /** Storage-related condition; not fatal by itself, engine waits instead of failing. */
-    class InsufficientStorage(val requiredBytes: Long, val availableBytes: Long) :
-        VertexError("Not enough storage: need $requiredBytes, have $availableBytes") {
-        override val isRetryable: Boolean get() = false
-    }
 }
 
 /**
@@ -110,10 +100,22 @@ object ErrorMapper {
         t is java.net.UnknownHostException -> VertexError.DnsFailure(t)
         t is java.net.SocketTimeoutException -> VertexError.Timeout(t)
         t is java.net.ConnectException -> VertexError.ConnectionReset(t)
-        t is javax.net.ssl.SSLException -> VertexError.ConnectionReset(t)
+        t is javax.net.ssl.SSLException -> VertexError.SslFailure(t)
+        t is java.io.FileNotFoundException -> VertexError.StorageUnavailable(t.message ?: "File not found")
+        t is java.io.IOException && isStorageFailure(t) ->
+            VertexError.StorageUnavailable(t.message ?: "Storage failure")
         t is java.io.IOException && t.message?.contains("broken pipe", ignoreCase = true) == true ->
             VertexError.ConnectionReset(t)
         t is java.io.IOException -> VertexError.NetworkLost()
         else -> VertexError.Unknown(t)
+    }
+
+    /** ENOSPC / permission-denied / read-only-filesystem style IO failures. */
+    private fun isStorageFailure(t: java.io.IOException): Boolean {
+        val message = t.message.orEmpty().lowercase()
+        return "no space left" in message || "enospc" in message ||
+            "permission denied" in message || "eacces" in message ||
+            "read-only file system" in message || "erofs" in message ||
+            "no such file or directory" in message
     }
 }

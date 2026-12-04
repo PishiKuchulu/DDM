@@ -15,9 +15,12 @@ import com.vertex.dm.core.data.model.AddDownloadRequest
 import com.vertex.dm.core.data.model.Download
 import com.vertex.dm.core.downloader.engine.DownloadEngine
 import com.vertex.dm.core.storage.FileNameParser
+import com.vertex.dm.core.torrent.engine.TorrentEngine
+import com.vertex.dm.core.torrent.model.TorrentFileSelection
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import java.io.File
 import javax.inject.Inject
@@ -29,6 +32,7 @@ class DownloadRepositoryImpl @Inject constructor(
     private val downloadDao: DownloadDao,
     private val historyDao: DownloadHistoryDao,
     private val engine: DownloadEngine,
+    private val torrentRepository: TorrentRepository,
     private val serviceController: DownloadServiceController,
 ) : DownloadRepository {
 
@@ -67,6 +71,14 @@ class DownloadRepositoryImpl @Inject constructor(
     override suspend fun add(request: AddDownloadRequest): Long {
         val url = UrlValidator.normalize(request.url)
             ?: throw com.vertex.dm.core.common.errors.VertexError.InvalidUrl(request.url)
+        // A one-sided checksum (algorithm without value, or value without
+        // algorithm) is silently skipped at assembly time; reject it here so
+        // the user finds out at add time instead of after a full download.
+        val hasAlgorithm = !request.checksumAlgorithm.isNullOrBlank()
+        val hasExpected = !request.expectedChecksum.isNullOrBlank()
+        require(hasAlgorithm == hasExpected) {
+            "Checksum requires both an algorithm and an expected value; got algorithm=$hasAlgorithm, value=$hasExpected"
+        }
 
         val headersJson = request.headers.takeIf { it.isNotEmpty() }
             ?.let { JSONObject(it as Map<*, *>).toString() }
@@ -120,7 +132,7 @@ class DownloadRepositoryImpl @Inject constructor(
             errorLog = null,
             archiveExtracted = false,
         )
-        val id = downloadDao.insert(entity)
+        val id = downloadDao.insertPurgingSoftDeleted(entity)
         if (request.autoStart) {
             serviceController.ensureServiceRunning()
             engine.enqueue(id)
@@ -180,6 +192,47 @@ class DownloadRepositoryImpl @Inject constructor(
     override suspend fun setPriority(id: Long, priority: DownloadPriority) {
         downloadDao.updatePriority(id, priority.name)
     }
+
+    override suspend fun setSpeedLimit(id: Long, bps: Long) {
+        // No service start here: changing a limit must not wake the service
+        // for a paused download. The engine persists the value and retunes
+        // the live limiter when a handle exists.
+        engine.setSpeedLimit(id, bps.coerceAtLeast(0))
+    }
+
+    override suspend fun setSeedEnabled(id: Long, enabled: Boolean) {
+        torrentRepository.setSeedEnabled(id, enabled)
+        engine.setSeedEnabled(id)
+    }
+
+    override suspend fun setSeedLimits(id: Long, ratioLimit: Float, timeLimitMinutes: Long) {
+        torrentRepository.setSeedLimits(id, ratioLimit, timeLimitMinutes)
+        engine.setSeedLimits(id)
+    }
+
+    override suspend fun setTorrentFileSelection(id: Long, selections: List<TorrentFileSelection>) {
+        torrentRepository.updateFileSelection(id, selections)
+        engine.applyFileSelection(id, selections)
+    }
+
+    override suspend fun addTorrentTracker(id: Long, url: String): Result<Unit> = runCatching {
+        torrentRepository.addExtraTracker(id, url).getOrThrow()
+        // Live apply is best effort: an inactive torrent picks the tracker
+        // up on its next run via the persisted list.
+        engine.addTrackerLive(id, url)
+    }
+
+    override suspend fun removeTorrentTracker(id: Long, url: String): Result<Unit> = runCatching {
+        torrentRepository.removeExtraTracker(id, url).getOrThrow()
+        // Live removal is best effort, mirroring the add path.
+        engine.removeTrackerLive(id, url)
+    }
+
+    override fun observeSeedSnapshot(id: Long): Flow<TorrentEngine.SeedSnapshot?> =
+        engine.seeding.map { it[id] }
+
+    override suspend fun torrentFileProgress(id: Long): List<TorrentEngine.FileProgress> =
+        engine.torrentFileProgress(id)
 
     override suspend fun moveInQueue(id: Long, up: Boolean) {
         val queue = downloadDao.getQueue()
@@ -256,7 +309,8 @@ class DownloadRepositoryImpl @Inject constructor(
         return runCatching {
             val parsed = Uri.parse(uri)
             if (parsed.scheme == "file") {
-                File(parsed.path!!).delete()
+                val path = parsed.path ?: return@runCatching false
+                File(path).delete()
             } else {
                 context.contentResolver.delete(parsed, null, null) > 0
             }
@@ -278,6 +332,7 @@ class DownloadRepositoryImpl @Inject constructor(
                 }.getOrDefault(DownloadStatus.QUEUED),
                 priority = DownloadPriority.fromNameOrNull(priority),
                 queueOrder = queueOrder,
+                speedLimitBps = speedLimitBytesPerSec,
                 totalBytes = live?.totalBytes ?: totalBytes,
                 downloadedBytes = live?.downloadedBytes ?: downloadedBytes,
                 speedBps = live?.speedBps ?: 0L,

@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DragIndicator
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Pause
+import com.vertex.dm.core.common.R as CommonR
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -77,6 +80,7 @@ fun QueueSection(
                     onMoveUp = { onMoveUp(item.id) },
                     onMoveDown = { onMoveDown(item.id) },
                     onPriorityCycle = { onPriorityCycle(item.id, item.priority) },
+                    onPause = { onPause(item.id) },
                     onCancel = { onCancel(item.id) },
                     onClick = { onClick(item.id) },
                 )
@@ -93,6 +97,7 @@ private fun ReorderableQueueRow(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onPriorityCycle: () -> Unit,
+    onPause: () -> Unit,
     onCancel: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -105,9 +110,9 @@ private fun ReorderableQueueRow(
             .height(QUEUE_ROW_HEIGHT)
             .graphicsLayer { translationY = dragOffset }
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Icon(
             imageVector = Icons.Outlined.DragIndicator,
@@ -150,6 +155,20 @@ private fun ReorderableQueueRow(
                     priorityLabel(item.priority),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onPause, modifier = Modifier.size(48.dp)) {
+            Icon(
+                Icons.Outlined.Pause,
+                contentDescription = stringResource(CommonR.string.action_pause),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
+            Icon(
+                Icons.Outlined.Close,
+                contentDescription = stringResource(CommonR.string.action_cancel),
+                modifier = Modifier.size(18.dp),
             )
         }
         IconButton(onClick = onPriorityCycle, modifier = Modifier.size(48.dp)) {

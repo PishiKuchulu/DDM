@@ -56,7 +56,15 @@ class FileAssembler(
         checksumAlgorithm: String?,
         expectedChecksum: String?,
     ): AssemblyResult {
-        val digest = checksumAlgorithm?.let { java.security.MessageDigest.getInstance(it) }
+        val digest = checksumAlgorithm?.let {
+            try {
+                java.security.MessageDigest.getInstance(it)
+            } catch (e: java.security.NoSuchAlgorithmException) {
+                throw com.vertex.dm.core.common.errors.VertexError.InvalidChecksumConfig(
+                    "Unknown checksum algorithm: $it",
+                )
+            }
+        }
         var total = 0L
 
         storageManager.openOutput(prepared).use { rawOut ->

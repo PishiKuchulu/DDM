@@ -43,4 +43,6 @@
     <string name="home_filter_paused">متوقف</string>
     <string name="home_filter_failed">ناموفق</string>
     <string name="home_filter_completed">تکمیل‌شده</string>
+    <string name="home_copied">در کلیپ‌بورد کپی شد</string>
+    <string name="home_speed_graph_desc">نمودار سرعت دانلود</string>
 </resources>

@@ -7,10 +7,11 @@ import javax.inject.Inject
 /**
  * Normalizes downloads that were interrupted by process death/restart.
  *
- * The application startup path deliberately calls this with
- * [autoResumeAllowed] = false: opening the UI must never create network
- * activity by itself. Explicit user actions (Resume/Start) remain the source
- * of download activation.
+ * With [autoResumeAllowed] and the user's `autoResume` switch on, eligible
+ * downloads are re-queued and the foreground service is started
+ * ([DownloadRepository.resumeAll] ensures the service), so the switch does
+ * what its label promises. Callers that must not start network activity
+ * pass [autoResumeAllowed] = false.
  */
 class RestoreStateUseCase @Inject constructor(
     private val repository: DownloadRepository,

@@ -21,7 +21,12 @@ class ArchiveExtractor @Inject constructor(@ApplicationContext private val conte
         val baseName = fileName.substringBeforeLast('.', fileName).ifBlank { "extracted" }
         return if (saveTreeUri == null) {
             val source = Uri.parse(sourceUri)
-            val sourceFile = if (source.scheme == "file") File(source.path!!) else null
+            val sourceFile = if (source.scheme == "file") {
+                val path = source.path ?: throw IllegalArgumentException("ZIP file URI has no path")
+                File(path)
+            } else {
+                null
+            }
             if (sourceFile == null) throw IllegalArgumentException("ZIP extraction requires a local file target")
             val dest = uniqueDirectory(sourceFile.parentFile ?: context.filesDir, baseName)
             val (entries, bytes) = extractToDirectory(sourceFile, dest)
@@ -31,10 +36,10 @@ class ArchiveExtractor @Inject constructor(@ApplicationContext private val conte
             val dirName = uniqueSafDirectoryName(tree, baseName)
             val dir = tree.createDirectory(dirName)
                 ?: throw IllegalStateException("Could not create extraction directory")
-            val raw = context.contentResolver.openInputStream(Uri.parse(sourceUri))
-                ?: throw IllegalStateException("Cannot open ZIP")
-            val input = validateZipMagic(raw)
-            val result = extractToSaf(input, dir)
+            // The stream is closed by use even when magic validation throws.
+            val result = context.contentResolver.openInputStream(Uri.parse(sourceUri))?.use { raw ->
+                extractToSaf(validateZipMagic(raw), dir)
+            } ?: throw IllegalStateException("Cannot open ZIP")
             Result(result.entries, result.bytes, dir.uri.toString())
         }
     }
@@ -111,8 +116,10 @@ class ArchiveExtractor @Inject constructor(@ApplicationContext private val conte
                 val name=normalized.substringAfterLast('/')
                 val parentDoc=ensureSafDir(dest,parent)
                 val file=parentDoc.findFile(name) ?: parentDoc.createFile("application/octet-stream",name) ?: throw IllegalStateException("Cannot create extracted file")
-                context.contentResolver.openOutputStream(file.uri,"wt")!!.use { out ->
-                    while(true){ currentCoroutineContext().ensureActive(); val n=zip.read(buffer); if(n<=0) break; bytes+=n; if(bytes>MAX_UNCOMPRESSED_BYTES) throw SecurityException("Archive exceeds extraction size limit"); out.write(buffer,0,n) }
+                val out = context.contentResolver.openOutputStream(file.uri,"wt")
+                    ?: throw IllegalStateException("Cannot open extracted file for writing")
+                out.use { outStream ->
+                    while(true){ currentCoroutineContext().ensureActive(); val n=zip.read(buffer); if(n<=0) break; bytes+=n; if(bytes>MAX_UNCOMPRESSED_BYTES) throw SecurityException("Archive exceeds extraction size limit"); outStream.write(buffer,0,n) }
                 }
             }
         }

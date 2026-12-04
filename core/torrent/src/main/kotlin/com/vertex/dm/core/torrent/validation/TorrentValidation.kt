@@ -56,6 +56,39 @@ object TorrentValidation {
         require(parts.none { it.isEmpty() && normalized.isNotEmpty() }) { "Empty torrent path segment is not allowed" }
     }
 
+    const val MAX_TRACKER_URL_LENGTH: Int = 2048
+
+    /**
+     * Validates a manually added tracker URL. Trackers use http, https or
+     * udp; anything else (including a bare hostname) is rejected so a bad
+     * entry can never reach libtorrent's `addTracker`.
+     */
+    fun validateTrackerUrl(raw: String): Result<Unit> = runCatching {
+        val url = raw.trim()
+        require(url.isNotEmpty()) { "Tracker URL is empty" }
+        require(url.length <= MAX_TRACKER_URL_LENGTH) { "Tracker URL is too long" }
+        require(url.none { it.isWhitespace() }) { "Tracker URL must not contain whitespace" }
+        val uri = URI(url)
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        require(scheme == "http" || scheme == "https" || scheme == "udp") {
+            "Tracker URL must use http, https or udp"
+        }
+        require(!uri.host.isNullOrBlank()) { "Tracker URL has no host" }
+        if (scheme == "udp") {
+            require(uri.port > 0) { "UDP tracker URL must include a port" }
+        }
+    }
+
+    /** Seed ratio limit: 0 = unlimited, otherwise a positive ratio. */
+    fun validateSeedRatio(ratio: Float): Result<Unit> =
+        if (ratio >= 0f && ratio.isFinite()) Result.success(Unit)
+        else Result.failure(IllegalArgumentException("Seed ratio must be zero or positive"))
+
+    /** Seed time limit in minutes: 0 = unlimited. */
+    fun validateSeedTimeMinutes(minutes: Long): Result<Unit> =
+        if (minutes >= 0L) Result.success(Unit)
+        else Result.failure(IllegalArgumentException("Seed time limit must be zero or positive"))
+
     private fun parseBtih(value: String): String? {
         val payload = value.replace(Regex("(?i)^urn:btih:"), "").trim()
         return when {

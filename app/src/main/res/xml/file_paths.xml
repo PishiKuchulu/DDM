@@ -3,4 +3,6 @@
     <!-- Only the app's managed download directory is exposed. -->
     <external-files-path name="external_downloads" path="downloads/" />
     <files-path name="internal_downloads" path="downloads/" />
+    <!-- In-app updater: downloaded update APKs live in cacheDir/shared/. -->
+    <cache-path name="update_cache" path="shared/" />
 </paths>

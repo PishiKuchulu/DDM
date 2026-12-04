@@ -61,4 +61,44 @@ class TorrentValidationTest {
         assertThat(v2.isSuccess).isTrue()
     }
 
+    @Test fun `accepts http https and udp tracker URLs`() {
+        listOf(
+            "http://tracker.example.com/announce",
+            "https://tracker.example.com:8080/announce",
+            "udp://tracker.example.com:1337/announce",
+        ).forEach {
+            assertThat(TorrentValidation.validateTrackerUrl(it).isSuccess).isTrue()
+        }
+    }
+
+    @Test fun `rejects tracker URLs without a usable scheme host or port`() {
+        listOf(
+            "",
+            "tracker.example.com/announce",
+            "ftp://tracker.example.com/announce",
+            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+            "udp://tracker.example.com/announce",
+            "udp://tracker.example.com:0/announce",
+            "http://tracker.example.com:8080/a b",
+            "http:///announce",
+        ).forEach {
+            assertThat(TorrentValidation.validateTrackerUrl(it).isFailure).isTrue()
+        }
+    }
+
+    @Test fun `rejects oversized tracker URLs`() {
+        val url = "https://tracker.example.com/" + "a".repeat(2_048)
+        assertThat(TorrentValidation.validateTrackerUrl(url).isFailure).isTrue()
+    }
+
+    @Test fun `seed limits accept zero as unlimited and reject negatives`() {
+        assertThat(TorrentValidation.validateSeedRatio(0f).isSuccess).isTrue()
+        assertThat(TorrentValidation.validateSeedRatio(2.5f).isSuccess).isTrue()
+        assertThat(TorrentValidation.validateSeedRatio(-1f).isFailure).isTrue()
+        assertThat(TorrentValidation.validateSeedRatio(Float.NaN).isFailure).isTrue()
+        assertThat(TorrentValidation.validateSeedTimeMinutes(0L).isSuccess).isTrue()
+        assertThat(TorrentValidation.validateSeedTimeMinutes(60L).isSuccess).isTrue()
+        assertThat(TorrentValidation.validateSeedTimeMinutes(-1L).isFailure).isTrue()
+    }
+
 }

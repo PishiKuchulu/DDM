@@ -37,4 +37,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    // Real org.json for JVM unit tests: android.jar only carries stubs.
+    testImplementation(libs.org.json)
 }

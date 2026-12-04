@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -20,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.vertex.dm.core.storage.FileIntegrityVerifier
 import com.vertex.dm.feature.details.R
@@ -34,6 +37,7 @@ fun ChecksumSection(
     expectedChecksum: String?,
     algorithm: String,
     onVerify: (algorithm: String, expected: String) -> Unit,
+    verifying: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var selectedAlgo by remember { mutableStateOf(algorithm) }
@@ -52,6 +56,7 @@ fun ChecksumSection(
                     selected = selectedAlgo == algo,
                     onClick = { selectedAlgo = algo },
                     label = { Text(algo) },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 )
             }
         }
@@ -61,6 +66,7 @@ fun ChecksumSection(
             value = expected,
             onValueChange = { expected = it },
             label = { Text(stringResource(R.string.details_checksum_expected)) },
+            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
         )
@@ -68,9 +74,15 @@ fun ChecksumSection(
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = { onVerify(selectedAlgo, expected) },
-            enabled = expected.isNotBlank(),
+            enabled = expected.isNotBlank() && !verifying,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         ) {
-            Text(stringResource(R.string.details_checksum_verify))
+            Text(
+                stringResource(
+                    if (verifying) R.string.details_checksum_verifying
+                    else R.string.details_checksum_verify,
+                ),
+            )
         }
 
         actualChecksum?.let { actual ->

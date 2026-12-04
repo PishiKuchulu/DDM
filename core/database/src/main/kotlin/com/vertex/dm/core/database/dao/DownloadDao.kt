@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.vertex.dm.core.database.entity.DownloadEntity
 import kotlinx.coroutines.flow.Flow
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface DownloadDao {
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(entity: DownloadEntity): Long
 
     @Update
@@ -151,6 +152,9 @@ interface DownloadDao {
     @Query("UPDATE downloads SET priority = :priority WHERE id = :id")
     suspend fun updatePriority(id: Long, priority: String)
 
+    @Query("UPDATE downloads SET speed_limit_bytes_per_sec = :bps WHERE id = :id")
+    suspend fun updateSpeedLimit(id: Long, bps: Long)
+
     @Query("UPDATE downloads SET queue_order = :order WHERE id = :id")
     suspend fun updateQueueOrder(id: Long, order: Long)
 
@@ -177,6 +181,19 @@ interface DownloadDao {
 
     @Query("DELETE FROM downloads WHERE is_deleted = 1")
     suspend fun purgeDeleted()
+
+    @Query("DELETE FROM downloads WHERE is_deleted = 1 AND url = :url")
+    suspend fun deleteSoftDeletedByUrl(url: String)
+
+    // The unique index on url covers soft-deleted rows on a fresh install
+    // (Room cannot express the migration's partial index), so a re-add
+    // would collide with its own tombstone. Purge the tombstone first,
+    // in the same transaction as the insert.
+    @Transaction
+    suspend fun insertPurgingSoftDeleted(entity: DownloadEntity): Long {
+        deleteSoftDeletedByUrl(entity.url)
+        return insert(entity)
+    }
 
     @Query("DELETE FROM downloads")
     suspend fun clearHistory()

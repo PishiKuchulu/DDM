@@ -48,4 +48,16 @@ data class EngineConfig(
     val defaultMaxRetries: Int = 3,
     val connectTimeoutSeconds: Int = 30,
     val readTimeoutSeconds: Int = 60,
+    /** Seeding is off by default; per-torrent settings override this. */
+    val seedEnabled: Boolean = false,
+    /** 0 = no ratio limit. */
+    val seedRatioLimit: Float = 0f,
+    /** 0 = no time limit, in minutes. */
+    val seedTimeLimitMinutes: Long = 0L,
+    /** User-configured proxy (also drives torrent tracker/peer traffic). */
+    val proxy: com.vertex.dm.core.common.ProxySettings = com.vertex.dm.core.common.ProxySettings(),
+    /** DHT on by default; off stops all DHT traffic. */
+    val torrentDhtEnabled: Boolean = true,
+    /** Session-wide torrent upload cap in bytes/sec; 0 = unlimited. */
+    val torrentUploadLimitBps: Long = 0L,
 )

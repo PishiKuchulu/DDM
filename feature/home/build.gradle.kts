@@ -24,6 +24,15 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            // The full-module run OOMs the default 512 MB test worker
+            // (OutOfMemoryError: Java heap space after several Robolectric
+            // Compose classes share one worker); 2048m lets it complete.
+            all { it.maxHeapSize = "2048m" }
+        }
+    }
 }
 
 dependencies {
@@ -42,4 +51,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.turbine)
+    testImplementation(libs.mockk)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.compose.ui.test.junit4)
 }

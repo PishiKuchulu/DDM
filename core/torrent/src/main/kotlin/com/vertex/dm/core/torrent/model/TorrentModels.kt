@@ -14,6 +14,28 @@ data class TorrentFileDescriptor(
     val sizeBytes: Long,
 )
 
+/** Per-file download priority the user picks; maps onto libtorrent [com.frostwire.jlibtorrent.Priority]. */
+enum class TorrentFilePriority {
+    SKIP,
+    LOW,
+    NORMAL,
+    HIGH,
+}
+
+data class TorrentFileSelection(
+    val index: Int,
+    val priority: TorrentFilePriority,
+)
+
+/** Seeding configuration for one torrent. Ratio/time limits of 0 mean unlimited. */
+data class SeedConfig(
+    val enabled: Boolean,
+    /** Stop seeding once uploaded/downloaded reaches this ratio; 0 = no ratio limit. */
+    val ratioLimit: Float = 0f,
+    /** Stop seeding after this many minutes; 0 = no time limit. */
+    val timeLimitMinutes: Long = 0L,
+)
+
 data class TorrentMetadata(
     val name: String,
     val totalSizeBytes: Long,

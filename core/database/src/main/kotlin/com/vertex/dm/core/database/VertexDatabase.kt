@@ -20,7 +20,7 @@ import com.vertex.dm.core.database.entity.TorrentMetadataEntity
         DownloadHistoryEntity::class,
         TorrentMetadataEntity::class,
     ],
-    version = 5,
+    version = 7,
     exportSchema = true,
 )
 abstract class VertexDatabase : RoomDatabase() {
@@ -87,6 +87,41 @@ abstract class VertexDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        /** v5 → v6: per-file list/selection, manual trackers and seed settings. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE torrent_metadata ADD COLUMN files_json TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE torrent_metadata ADD COLUMN file_selection_json TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE torrent_metadata ADD COLUMN extra_trackers_json TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE torrent_metadata ADD COLUMN seed_enabled INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE torrent_metadata ADD COLUMN seed_explicit INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE torrent_metadata ADD COLUMN seed_ratio_limit REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE torrent_metadata ADD COLUMN seed_time_limit_minutes INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
+         * v6 → v7: unique URL over live rows (AUD-575). A partial index so
+         * soft-deleted rows never block a re-add. Pre-existing duplicates
+         * are collapsed first (keep the earliest row per URL) so index
+         * creation cannot fail on legacy data.
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "DELETE FROM downloads WHERE is_deleted = 0 AND id NOT IN " +
+                        "(SELECT MIN(id) FROM downloads WHERE is_deleted = 0 GROUP BY url)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_downloads_url` " +
+                        "ON `downloads` (`url`) WHERE `is_deleted` = 0",
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6,
+            MIGRATION_6_7,
+        )
     }
 }

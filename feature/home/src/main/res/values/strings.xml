@@ -43,4 +43,6 @@
     <string name="home_filter_paused">Paused</string>
     <string name="home_filter_failed">Failed</string>
     <string name="home_filter_completed">Completed</string>
+    <string name="home_copied">Copied to clipboard</string>
+    <string name="home_speed_graph_desc">Download speed graph</string>
 </resources>
