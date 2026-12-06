@@ -190,7 +190,7 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             GeneralSection(
                 prefs,
@@ -270,7 +270,8 @@ fun SettingsScreen(
             TextButton(onClick = onAbout, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text(stringResource(R.string.settings_about))
             }
-            Spacer(Modifier.height(32.dp))
+            // Clears the shell FAB (End) above the bottom nav.
+            Spacer(Modifier.height(88.dp))
         }
     }
 
@@ -372,7 +373,7 @@ private fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
-        modifier = modifier.padding(top = 8.dp),
+        modifier = modifier.padding(top = 4.dp),
     )
 }
 
@@ -407,7 +408,7 @@ private fun AccordionCard(
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 content()
             }
         }
@@ -451,7 +452,7 @@ private fun SettingRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(VertexSpacing.xxs),
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyMedium)
             if (subtitle != null) {
                 Text(
                     subtitle,
@@ -510,8 +511,8 @@ private fun GeneralSection(
             )
         }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(vertical = VertexSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(vertical = VertexSpacing.xxs),
         ) {
             AtelierAccent.entries.forEach { accent ->
                 val preset = AtelierAccentPresets[accent]
@@ -520,7 +521,7 @@ private fun GeneralSection(
                 val selected = accent == prefs.accent
                 val description = "${stringResource(R.string.settings_accent)}: ${accentLabel(accent)}"
                 Box(
-                    modifier = Modifier.size(48.dp).clip(CircleShape)
+                    modifier = Modifier.size(40.dp).clip(CircleShape)
                         .then(
                             if (selected) {
                                 Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
@@ -540,7 +541,7 @@ private fun GeneralSection(
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        modifier = Modifier.size(30.dp).clip(CircleShape).background(dot),
+                        modifier = Modifier.size(24.dp).clip(CircleShape).background(dot),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (selected) {
@@ -548,7 +549,7 @@ private fun GeneralSection(
                                 Icons.Filled.Check,
                                 contentDescription = null,
                                 tint = androidx.compose.ui.graphics.Color.White,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(14.dp),
                             )
                         }
                     }

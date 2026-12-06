@@ -22,7 +22,7 @@ import com.vertex.dm.core.designsystem.theme.VertexSpacing
 @Composable
 fun VertexCard(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(VertexSpacing.md),
+    contentPadding: PaddingValues = PaddingValues(VertexSpacing.sm),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(

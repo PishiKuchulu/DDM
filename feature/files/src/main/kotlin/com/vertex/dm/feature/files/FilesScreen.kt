@@ -215,9 +215,9 @@ fun FilesScreen(
 
                 state.viewMode == ViewMode.LIST -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        vertical = 8.dp,
+                        top = 8.dp, bottom = 72.dp,
                     ),
                 ) {
                     items(state.files, key = { it.downloadId }) { file ->
@@ -241,11 +241,13 @@ fun FilesScreen(
                 }
 
                 else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(150.dp),
+                    columns = GridCells.Adaptive(140.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        start = 16.dp, end = 16.dp, top = 16.dp, bottom = 72.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     gridItems(state.files, key = { it.downloadId }) { file ->
                         FileGridItem(
@@ -358,7 +360,8 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
         onValueChange = onChange,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .height(48.dp)
+            .padding(horizontal = 16.dp),
         placeholder = { Text(stringResource(R.string.files_search)) },
         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
         trailingIcon = if (value.isNotEmpty()) {
@@ -457,18 +460,18 @@ private fun FileRow(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickableExtended(onClick, onLongClick)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (selecting) {
             Checkbox(checked = selected, onCheckedChange = { onClick() })
         }
-        FileTypeIcon(category = file.category, size = 42.dp)
+        FileTypeIcon(category = file.category, size = 36.dp)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = file.fileName,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -522,11 +525,11 @@ private fun FileGridItem(
         ) {
             FileTypeIcon(
                 category = file.category,
-                size = 72.dp,
-                modifier = Modifier.padding(12.dp),
+                size = 56.dp,
+                modifier = Modifier.padding(10.dp),
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             text = file.fileName,
             style = MaterialTheme.typography.labelMedium,

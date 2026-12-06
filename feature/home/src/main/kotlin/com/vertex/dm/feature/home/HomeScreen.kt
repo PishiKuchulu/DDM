@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
@@ -81,7 +82,7 @@ fun HomeScreen(
                         android.content.ClipboardManager::class.java,
                     )
                     clipboard?.setPrimaryClip(
-                        android.content.ClipData.newPlainText("Vertex", event.text),
+                        android.content.ClipData.newPlainText("Dragon", event.text),
                     )
                     snackbar.showSnackbar(copiedMsg)
                 }
@@ -104,6 +105,10 @@ fun HomeScreen(
                 },
             )
         },
+        // 1.12.9: Extended FAB at Start — the shell circular "+" FAB is at
+        // End (VertexApp), so the two "Add download" entries no longer
+        // overlap each other, the bottom nav, or the list.
+        floatingActionButtonPosition = FabPosition.Start,
         floatingActionButton = {
             androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = onAddDownload,
@@ -126,8 +131,10 @@ fun HomeScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
-            contentPadding = PaddingValues(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(VertexSpacing.sm),
+            // Bottom 96 dp clears both FABs (56 dp + margin) above the
+            // bottom nav so the last card is never hidden behind them.
+            contentPadding = PaddingValues(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(VertexSpacing.xs),
         ) {
             item { HomeSearchAndFilters(state, viewModel::setQuery, viewModel::setFilter) }
             item {
@@ -202,7 +209,7 @@ private fun HomeSearchAndFilters(
         OutlinedTextField(
             value = state.query,
             onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
             singleLine = true,
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = if (state.query.isNotEmpty()) {
@@ -245,7 +252,7 @@ private fun SpeedHeader(
 ) {
     VertexCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = VertexSpacing.md),
-        contentPadding = PaddingValues(VertexSpacing.lg),
+        contentPadding = PaddingValues(VertexSpacing.sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -258,18 +265,18 @@ private fun SpeedHeader(
                 androidx.compose.material3.FilledIconButton(onClick = onResumeAll) { Icon(Icons.Outlined.PlayArrow, stringResource(CommonR.string.action_resume_all)) }
             }
         }
-        Spacer(Modifier.height(VertexSpacing.sm))
+        Spacer(Modifier.height(VertexSpacing.xs))
         val speedGraphDesc = stringResource(R.string.home_speed_graph_desc)
         Sparkline(
             samples = state.active.flatMap { it.speedSamples.takeLast(30) }.takeLast(60).ifEmpty { List(60) { 0L } },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(32.dp)
                 .semantics(mergeDescendants = true) {
                     contentDescription = speedGraphDesc
                 },
         )
-        Spacer(Modifier.height(VertexSpacing.sm))
+        Spacer(Modifier.height(VertexSpacing.xs))
         Row(horizontalArrangement = Arrangement.spacedBy(VertexSpacing.xs)) {
             val networkLabel = when (state.networkStatus.type) {
                 NetworkType.WIFI -> stringResource(R.string.net_wifi)

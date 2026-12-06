@@ -31,7 +31,7 @@ fun StorageSummaryBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -49,13 +49,13 @@ fun StorageSummaryBar(
             )
         }
         if (freeBytes > 0 && usedBytes > 0) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             val total = usedBytes + freeBytes
             LinearProgressIndicator(
                 progress = { (usedBytes.toFloat() / total).coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp),
+                    .height(3.dp),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )

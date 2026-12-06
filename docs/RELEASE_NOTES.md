@@ -1,4 +1,35 @@
-# Dragon Download Manager — 1.12.8
+# Dragon Download Manager — 1.12.9
+
+## 1.12.9 — Compact premium-minimal UI refinement (presentation-only)
+
+Full-app UI/UX refinement against the brief in `~/workspace/user/files/Vertex_Android_0_zmif.txt`. Presentation-only: no download-engine, networking, storage, queue, service, business-logic, data-model, or API change. No new dependencies, no new features, no control removed, disabled, or re-wired — the 289-row feature-preservation checklist (`~/workspace/ddm-1.12.9/FEATURE_PRESERVATION_CHECKLIST.md`) was the spec, and every row's control keeps its handler. Atelier tokens are untouched (Ink #0F0E0D / Paper / OLED, orange #FF8A3D, Vazirmatn scale, shape radii — all still test-locked in `AtelierThemeTest`); the compactness comes from padding, spacing, and component sizes at the call sites, not from re-theming.
+
+### What changed, per screen
+
+- **App shell (all tabs)** — the overlapping-FAB defect is fixed, not papered over: the shell circular `+` FAB moves from `FabPosition.Center` (docked over the middle of the bottom nav, covering Home's Extended FAB and list content) to `FabPosition.End`, and Home's "Add download" Extended FAB moves to `FabPosition.Start`. **Both FABs remain** (different wiring: shell → `Routes.add()`, Home → `Routes.add(startUrl)` with a shared/deep-linked URL) and neither now covers the other, the nav, or content. Bottom nav is 72 dp with 22 dp icons (was default 80 dp / 24 dp). List bottom padding on Home (96 dp) and Files (72 dp) and the Settings trailing spacer (88 dp) clear the FABs so the last item is never hidden behind them.
+- **Home** — search field 56 → 48 dp; speed card padding 20 → 12 dp and sparkline 44 → 32 dp (same three pills, same live values, same pause-all/resume-all); list spacing 12 → 8 dp; section headers tighter. Download cards: padding 14 → 12 dp, file icon 44 → 36 dp, progress bar 4 → 3 dp. Filter chips deliberately stay at the 48 dp touch target (existing test asserts it).
+- **Queue rows (the real defect in the 1.12.8 before renders)** — the single 64 dp row held a drag handle, an icon, and five 48 dp buttons, leaving ~0 dp for the filename on a 360 dp phone (the render shows the name wrapping to one-letter lines). The row is now two lines, 96 dp: line 1 = drag handle + 32 dp icon + filename/priority + pause + cancel (both still 48 dp, test-locked); line 2 = priority-cycle + move-up + move-down at the 40 dp compact target (M3 IconButton default size; move up/down keep their disabled-at-ends states). All six controls keep their handlers, content descriptions, and the long-press drag reorder (threshold now measured against the 96 dp row).
+- **Files** — search 48 dp; rows: icon 42 → 36 dp, filename 16 → 14 sp, vertical padding 6 → 4 dp; grid: adaptive 150 → 140 dp, icon 72 → 56 dp; storage bar tighter (bar 4 → 3 dp). Grid items still have no share/delete buttons and no checkbox, exactly as before (deletion in grid mode goes through long-press → selection mode → top-bar delete).
+- **Browser** — URL bar 48 dp; error/catch banners padding 12 → 10 dp. No bookmarks/history/tabs added.
+- **Download Details** — list spacing 12 → 8 dp; progress ring 92 → 80 dp; speed graph 80 → 56 dp; chunk bars 8 → 6 dp; card inner spacers tightened. All action buttons keep the 48 dp minimum.
+- **Add Download** — column spacing 14 → 10 dp; hero padding 18 → 14 dp; submit button 52 → 48 dp; bulk field 160 → 128 dp; headers field 100 → 80 dp; preview icon 44 → 36 dp. Mode chips, category chips, sliders, toggles, and the conflict dialog are unchanged in behavior.
+- **Settings** — column spacing 14 → 10 dp; setting-row titles 16 → 14 sp (min height stays 48 dp); accordion divider/header padding tightened; accent swatches 48 → 40 dp (dot 30 → 24 dp). All 11 accordions, chips, sliders, fields, and dialogs keep their handlers.
+- **About / Onboarding / App Lock / Update dialog** — same tightening (About spacing 14 → 10 dp; Onboarding padding 24 → 20 dp, icon 72 → 56 dp; App Lock padding 24 → 20 dp; update-dialog body spacing 12 → 8 dp).
+- **Shared components** — `VertexCard` default padding 16 → 12 dp; `EmptyState`/`ErrorState` icon 72 → 56 dp, padding 48 → 32 dp vertical; section headers and metric pills tightened. The `ErrorState` retry button is still dead code with no caller — left as-is, neither wired nor removed.
+- **Stale "Vertex" strings (presentation-only, per checklist §10)** — exactly two fixed: `home_empty_message` ("…Vertex handles the rest…" → "…Dragon handles the rest…", English + Persian) and the clipboard label `ClipData.newPlainText("Vertex", …)` → `"Dragon"` in `HomeScreen.kt` and `DownloadDetailsScreen.kt`. Other "Vertex" strings (browser "Download with Vertex", add-conflict text, notification/tile labels) were left untouched — they were outside the checklist's scope for this release.
+
+### Deliberately NOT changed
+
+- No pull-to-refresh, no Home sort, no WAITING filter, no custom permission dialog, no orientation-specific layouts, no new statistics — none of these exist in the app and none were invented (checklist §10).
+- No duplicated control was merged or deleted: both FABs, both update entry points, per-download vs global seed limits / speed limits / user-agent, add-time vs verify-time checksum, both theme pickers, volume chips vs SAF folder row, and both copy-link entries all survive.
+- No theme token, type-scale size, or shape radius changed; light (Paper), dark (Ink), and OLED modes all keep working with the same colors.
+
+### Verification
+
+- Full unit-test suite, one end-to-end run with `cleanTestDebugUnitTest` + `--no-build-cache` + `--continue` (so nothing was restored from cache): **572 tests: 569 pass, 3 skipped, 0 failures** (baseline 1.12.8 was 563: 560 pass, 3 skipped, 0 fail; 9 new tests — 4 queue-row, 3 Home, 2 Files). Per-class XML counts confirm real execution (86 XML files, fresh timestamps). Full log: `~/workspace/ddm-1.12.9/phase-b-tests.log`.
+- `:app:assembleDebug` BUILD SUCCESSFUL in 8m 46s (on these exact main sources; only test files changed afterwards).
+- Two environment incidents during verification, both infrastructure, not code: (1) the first full run (570/572) failed only on 2 new Home tests whose *finders* were wrong — "Active"/"Paused"/"Failed" also match section headers, and the FAB text lives in the unmerged tree (Compose 1.7.3 names the flag `useUnmergedTree`); fixed test-side, re-run green. (2) A later full run died mid-settings with no error and a re-run failed everywhere at `MavenArtifactFetcher` with SSL errors — the m2 shim process had died and `/root/.m2` had lost the Robolectric android-all jar; shim restarted, jar re-copied from `/home/hatch/.m2`, and the final full run above went green.
+- Unverified: no device run — the redesign is verified by Robolectric compose tests (controls exist and delegate) plus the 1.12.8 before-renders as the baseline, not yet seen on a real phone. In particular the FAB separation, the two-line queue rows, and the 48 dp search fields at large font scales need an on-device look (small + standard screens, gesture and 3-button nav).
 
 ## 1.12.8 — Pick any folder for direct-download cache
 

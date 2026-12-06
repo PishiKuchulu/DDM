@@ -1,7 +1,9 @@
 package com.vertex.dm.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
@@ -47,11 +49,17 @@ fun VertexApp(
     val isRoot = route == Routes.HOME || route == Routes.FILES || route == Routes.BROWSER || route == Routes.SETTINGS
 
     Scaffold(
-        floatingActionButtonPosition = FabPosition.Center,
+        // 1.12.9: the shell FAB was FabPosition.Center, docked over the
+        // middle of the bottom nav and overlapping Home's Extended FAB and
+        // list content. It now sits at End; Home's Extended FAB sits at
+        // Start (see HomeScreen), so both "Add download" entries stay
+        // available and neither covers the other, the nav, or content.
+        floatingActionButtonPosition = FabPosition.End,
         bottomBar = {
             if (isRoot) {
                 NavigationBar(
                     tonalElevation = 0.dp,
+                    modifier = Modifier.height(72.dp),
                 ) {
                     bottomItems().forEach { item ->
                         val selected = backStackEntry?.destination?.hierarchy?.any { it.route == item.route } == true
@@ -64,7 +72,7 @@ fun VertexApp(
                                     restoreState = true
                                 }
                             },
-                            icon = { Icon(item.icon, contentDescription = stringResource(item.labelRes)) },
+                            icon = { Icon(item.icon, contentDescription = stringResource(item.labelRes), modifier = Modifier.size(22.dp)) },
                             label = { Text(stringResource(item.labelRes)) },
                             colors = NavigationBarItemDefaults.colors(
                                 indicatorColor = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,

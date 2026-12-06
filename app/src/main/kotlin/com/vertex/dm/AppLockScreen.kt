@@ -66,16 +66,16 @@ fun AppLockScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.app_lock_title), style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.app_lock_subtitle), style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
         OutlinedTextField(
             value = pin,
             onValueChange = { if (it.length <= 12 && it.all(Char::isDigit)) { pin = it; error = false } },

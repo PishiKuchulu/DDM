@@ -125,7 +125,8 @@ fun BrowserScreen(
                 onValueChange = { urlInput = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .height(48.dp)
+                    .padding(horizontal = 12.dp),
                 leadingIcon = { Icon(Icons.Outlined.Public, contentDescription = null) },
                 trailingIcon = if (urlInput.isNotEmpty()) {
                     {
@@ -333,7 +334,7 @@ private fun ErrorBanner(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Text(
                 text = stringResource(R.string.browser_page_error),
                 style = MaterialTheme.typography.titleSmall,
@@ -345,7 +346,7 @@ private fun ErrorBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onRetry) {
                     Text(stringResource(CommonR.string.action_retry))
@@ -387,7 +388,7 @@ private fun CatchBanner(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             Text(
                 text = stringResource(R.string.browser_file_detected),
                 style = MaterialTheme.typography.titleSmall,
@@ -405,7 +406,7 @@ private fun CatchBanner(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onDownload) {
                     Text(stringResource(R.string.browser_download))

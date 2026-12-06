@@ -187,7 +187,7 @@ fun AddDownloadScreen(
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ModeToggle(
                 bulkMode = state.bulkMode,
@@ -236,7 +236,7 @@ fun AddDownloadScreen(
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = stringResource(R.string.add_http_warning),
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(12.dp),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -280,7 +280,7 @@ fun AddDownloadScreen(
                 enabled = if (state.bulkMode) state.canAddBulk else state.canAddSingle,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(48.dp),
             ) {
                 if (state.adding) {
                     CircularProgressIndicator(
@@ -294,7 +294,7 @@ fun AddDownloadScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
         }
     }
 
@@ -329,8 +329,8 @@ private fun DownloadHero(
         tonalElevation = 2.dp,
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = stringResource(
@@ -430,11 +430,11 @@ private fun PreviewCard(preview: LinkPreview) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            FileTypeIcon(category = preview.category, size = 44.dp)
+            FileTypeIcon(category = preview.category, size = 36.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = preview.fileName
@@ -474,7 +474,7 @@ private fun BulkSection(
             onValueChange = onBulkTextChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(160.dp),
+                .height(128.dp),
             label = { Text(stringResource(R.string.add_bulk_label)) },
             placeholder = { Text(stringResource(R.string.add_bulk_placeholder)) },
             textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
@@ -526,7 +526,7 @@ private fun DestinationSummary(
         tonalElevation = 1.dp,
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -690,7 +690,7 @@ private fun AdvancedSection(
                 textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(100.dp),
+                    .height(80.dp),
             )
 
             var checksumAlgo by remember { mutableStateOf(state.checksumAlgorithm) }
@@ -843,7 +843,7 @@ private fun ImportedTorrentFilesCard(
 ) {
     val shown = files.take(MAX_IMPORTED_FILES_SHOWN)
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Text(
                 stringResource(R.string.add_imported_torrent_title),
                 style = MaterialTheme.typography.titleSmall,

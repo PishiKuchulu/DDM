@@ -24,7 +24,7 @@ fun VertexSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = VertexSpacing.md, vertical = VertexSpacing.xs),
+            .padding(horizontal = VertexSpacing.md, vertical = VertexSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(VertexSpacing.sm),
     ) {
@@ -50,7 +50,7 @@ fun VertexMetricPill(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
     ) {
         androidx.compose.foundation.layout.Column(
-            modifier = Modifier.padding(horizontal = VertexSpacing.sm, vertical = VertexSpacing.xs),
+            modifier = Modifier.padding(horizontal = VertexSpacing.sm, vertical = 6.dp),
         ) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.labelLarge)

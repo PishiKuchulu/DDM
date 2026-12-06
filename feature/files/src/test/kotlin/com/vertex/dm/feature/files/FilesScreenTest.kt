@@ -208,6 +208,34 @@ class FilesScreenTest {
         composeRule.onNodeWithText("2.bin").assertExists()
     }
 
+    // 1.12.9: compact redesign must not drop the view-mode toggle or
+    // the sort menu — both live in the TopAppBar actions.
+    @Test fun `view mode toggle switches list to grid and back`() {
+        setContent(viewModel(repository()))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.files_grid_mode))
+            .performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.files_list_mode))
+            .assertExists()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.files_list_mode))
+            .performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.files_grid_mode))
+            .assertExists()
+    }
+
+    @Test fun `sort menu still offers name date size and type`() {
+        setContent(viewModel(repository()))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.files_sort))
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.files_sort_name)).assertExists()
+        // Date is the default sort, so its item carries the " ↓" suffix.
+        composeRule.onNode(hasText(context.getString(R.string.files_sort_date), substring = true))
+            .assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.files_sort_size)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.files_sort_type)).assertExists()
+    }
+
     @Test fun `content uri without a path renders and opens without crashing`() {
         // AUD-511: a CompletedFile whose filePath is a content:// URI with
         // no path segment (Uri.path == null) used to be a `!!` crash site.

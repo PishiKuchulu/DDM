@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 /**
  * Friendly empty state with an icon, title and hint. Illustrations stay
  * iconographic to remain light and RTL-neutral.
+ *
+ * 1.12.9 compact scale: tighter padding and a smaller icon than the
+ * oversized 72 dp / 48 dp baseline; the title/message styles are unchanged.
  */
 @Composable
 fun EmptyState(
@@ -33,14 +36,14 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 48.dp),
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            modifier = Modifier.size(72.dp),
+            modifier = Modifier.size(56.dp),
             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
         )
         Text(
@@ -73,14 +76,14 @@ fun ErrorState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 48.dp),
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(
             imageVector = Icons.Outlined.ErrorOutline,
             contentDescription = null,
-            modifier = Modifier.size(72.dp),
+            modifier = Modifier.size(56.dp),
             tint = MaterialTheme.colorScheme.error,
         )
         Text(

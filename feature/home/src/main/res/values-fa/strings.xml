@@ -16,7 +16,7 @@
     <string name="home_free_space">%1$s فضای آزاد</string>
     <string name="home_offline_banner">آفلاین هستید. با برقراری شبکه، دانلودها خودکار ادامه می‌یابند.</string>
     <string name="home_empty_title">هنوز چیزی اینجا نیست</string>
-    <string name="home_empty_message">یک لینک اضافه کنید تا نخستین دانلود شما شروع شود. Vertex بقیه کارها را انجام می‌دهد — حتی در پس‌زمینه.</string>
+    <string name="home_empty_message">یک لینک اضافه کنید تا نخستین دانلود شما شروع شود. Dragon بقیه کارها را انجام می‌دهد — حتی در پس‌زمینه.</string>
 
     <string name="card_eta">%1$s باقی‌مانده</string>
 

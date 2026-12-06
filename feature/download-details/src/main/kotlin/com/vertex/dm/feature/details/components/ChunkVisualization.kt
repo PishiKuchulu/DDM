@@ -34,7 +34,7 @@ fun ChunkVisualization(chunks: List<ChunkProgress>, modifier: Modifier = Modifie
                     progress = { chunk.fraction },
                     modifier = Modifier
                         .weight(1f)
-                        .height(8.dp),
+                        .height(6.dp),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )

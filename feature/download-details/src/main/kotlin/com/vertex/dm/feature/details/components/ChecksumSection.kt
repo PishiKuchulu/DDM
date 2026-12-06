@@ -48,7 +48,7 @@ fun ChecksumSection(
             text = stringResource(R.string.details_checksum),
             style = MaterialTheme.typography.titleSmall,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FileIntegrityVerifier.supportedAlgorithms.forEach { algo ->
@@ -61,7 +61,7 @@ fun ChecksumSection(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = expected,
             onValueChange = { expected = it },
@@ -71,7 +71,7 @@ fun ChecksumSection(
             singleLine = true,
         )
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Button(
             onClick = { onVerify(selectedAlgo, expected) },
             enabled = expected.isNotBlank() && !verifying,
@@ -86,7 +86,7 @@ fun ChecksumSection(
         }
 
         actualChecksum?.let { actual ->
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.details_checksum_actual),
                 style = MaterialTheme.typography.labelMedium,

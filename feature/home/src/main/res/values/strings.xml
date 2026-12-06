@@ -16,7 +16,7 @@
     <string name="home_free_space">%1$s free</string>
     <string name="home_offline_banner">You are offline. Downloads resume automatically when a network is available.</string>
     <string name="home_empty_title">Nothing here yet</string>
-    <string name="home_empty_message">Add a link to start your first download. Vertex handles the rest — even in the background.</string>
+    <string name="home_empty_message">Add a link to start your first download. Dragon handles the rest — even in the background.</string>
 
     <string name="card_eta">ETA %1$s</string>
 

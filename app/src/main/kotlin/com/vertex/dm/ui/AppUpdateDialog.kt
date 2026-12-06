@@ -64,7 +64,7 @@ fun AppUpdateDialog(controller: AppUpdateController, onDismiss: () -> Unit) {
                 onDismissRequest = { if (downloading == null) onDismiss() },
                 title = { Text(stringResource(R.string.update_available_title)) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.update_available_sub))
                         Row(
                             modifier = Modifier.fillMaxWidth(),

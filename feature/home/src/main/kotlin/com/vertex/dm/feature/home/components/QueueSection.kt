@@ -40,9 +40,10 @@ import androidx.compose.foundation.clickable
 import com.vertex.dm.core.common.DownloadPriority
 import com.vertex.dm.core.data.model.Download
 import com.vertex.dm.core.designsystem.components.FileTypeIcon
+import com.vertex.dm.core.designsystem.theme.VertexComponentSize
 import com.vertex.dm.feature.home.R
 
-private val QUEUE_ROW_HEIGHT = 64.dp
+private val QUEUE_ROW_HEIGHT = 96.dp
 
 /**
  * Queue list with drag-to-reorder (long-press the drag handle) plus explicit
@@ -104,106 +105,130 @@ private fun ReorderableQueueRow(
     var dragOffset by remember(item.id) { mutableFloatStateOf(0f) }
     val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
 
-    Row(
+    // 1.12.9 two-line row: the old single 64 dp row held a drag handle, an
+    // icon and FIVE 48 dp buttons, leaving ~0 dp for the filename on a
+    // 360 dp phone (see 1.12.8 before renders — the name wrapped to
+    // one-letter lines). Primary actions (pause/cancel) stay on line 1 at
+    // the 48 dp target; the secondary reorder/priority actions move to a
+    // 40 dp second line, so the filename finally has room. All six
+    // controls keep their handlers and content descriptions.
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(QUEUE_ROW_HEIGHT)
             .graphicsLayer { translationY = dragOffset }
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
-        Icon(
-            imageVector = Icons.Outlined.DragIndicator,
-            contentDescription = stringResource(R.string.queue_drag_handle),
+        Row(
             modifier = Modifier
-                .size(48.dp)
-                .pointerInput(item.id, isFirst, isLast) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { dragOffset = 0f },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            val next = dragOffset + amount.y
-                            // Crossing the previous row upward.
-                            if (next < -rowHeightPx * 0.7f && !isFirst) {
-                                onMoveUp()
-                                dragOffset = next + rowHeightPx
-                            } else if (next > rowHeightPx * 0.7f && !isLast) {
-                                onMoveDown()
-                                dragOffset = next - rowHeightPx
-                            } else {
-                                dragOffset = next.coerceIn(-rowHeightPx, rowHeightPx)
-                            }
-                        },
-                        onDragEnd = { dragOffset = 0f },
-                        onDragCancel = { dragOffset = 0f },
-                    )
-                },
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FileTypeIcon(category = item.category, size = 34.dp)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.displayName,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.queue_position_prefix) +
-                    priorityLabel(item.priority),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        IconButton(onClick = onPause, modifier = Modifier.size(48.dp)) {
-            Icon(
-                Icons.Outlined.Pause,
-                contentDescription = stringResource(CommonR.string.action_pause),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
-            Icon(
-                Icons.Outlined.Close,
-                contentDescription = stringResource(CommonR.string.action_cancel),
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        IconButton(onClick = onPriorityCycle, modifier = Modifier.size(48.dp)) {
-            Icon(
-                Icons.Outlined.Flag,
-                contentDescription = stringResource(R.string.queue_priority),
-                modifier = Modifier.size(18.dp),
-                tint = when (item.priority) {
-                    DownloadPriority.HIGH -> MaterialTheme.colorScheme.error
-                    DownloadPriority.NORMAL -> MaterialTheme.colorScheme.onSurfaceVariant
-                    DownloadPriority.LOW -> MaterialTheme.colorScheme.outline
-                },
-            )
-        }
-        IconButton(
-            onClick = onMoveUp,
-            enabled = !isFirst,
-            modifier = Modifier.size(48.dp),
+                .fillMaxWidth()
+                .height(56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                Icons.Outlined.ArrowUpward,
-                contentDescription = stringResource(R.string.queue_move_up),
-                modifier = Modifier.size(18.dp),
+                imageVector = Icons.Outlined.DragIndicator,
+                contentDescription = stringResource(R.string.queue_drag_handle),
+                modifier = Modifier
+                    .size(40.dp)
+                    .pointerInput(item.id, isFirst, isLast) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { dragOffset = 0f },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                val next = dragOffset + amount.y
+                                // Crossing the previous row upward.
+                                if (next < -rowHeightPx * 0.7f && !isFirst) {
+                                    onMoveUp()
+                                    dragOffset = next + rowHeightPx
+                                } else if (next > rowHeightPx * 0.7f && !isLast) {
+                                    onMoveDown()
+                                    dragOffset = next - rowHeightPx
+                                } else {
+                                    dragOffset = next.coerceIn(-rowHeightPx, rowHeightPx)
+                                }
+                            },
+                            onDragEnd = { dragOffset = 0f },
+                            onDragCancel = { dragOffset = 0f },
+                        )
+                    },
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            FileTypeIcon(category = item.category, size = 32.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.queue_position_prefix) +
+                        priorityLabel(item.priority),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onPause, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Outlined.Pause,
+                    contentDescription = stringResource(CommonR.string.action_pause),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    Icons.Outlined.Close,
+                    contentDescription = stringResource(CommonR.string.action_cancel),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
-        IconButton(
-            onClick = onMoveDown,
-            enabled = !isLast,
-            modifier = Modifier.size(48.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Icon(
-                Icons.Outlined.ArrowDownward,
-                contentDescription = stringResource(R.string.queue_move_down),
-                modifier = Modifier.size(18.dp),
-            )
+            Spacer(Modifier.weight(1f))
+            IconButton(
+                onClick = onPriorityCycle,
+                modifier = Modifier.size(VertexComponentSize.compactTouchTarget),
+            ) {
+                Icon(
+                    Icons.Outlined.Flag,
+                    contentDescription = stringResource(R.string.queue_priority),
+                    modifier = Modifier.size(18.dp),
+                    tint = when (item.priority) {
+                        DownloadPriority.HIGH -> MaterialTheme.colorScheme.error
+                        DownloadPriority.NORMAL -> MaterialTheme.colorScheme.onSurfaceVariant
+                        DownloadPriority.LOW -> MaterialTheme.colorScheme.outline
+                    },
+                )
+            }
+            IconButton(
+                onClick = onMoveUp,
+                enabled = !isFirst,
+                modifier = Modifier.size(VertexComponentSize.compactTouchTarget),
+            ) {
+                Icon(
+                    Icons.Outlined.ArrowUpward,
+                    contentDescription = stringResource(R.string.queue_move_up),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(
+                onClick = onMoveDown,
+                enabled = !isLast,
+                modifier = Modifier.size(VertexComponentSize.compactTouchTarget),
+            ) {
+                Icon(
+                    Icons.Outlined.ArrowDownward,
+                    contentDescription = stringResource(R.string.queue_move_down),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

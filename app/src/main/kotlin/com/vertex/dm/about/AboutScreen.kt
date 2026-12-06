@@ -51,7 +51,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             VertexCard {
                 Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)

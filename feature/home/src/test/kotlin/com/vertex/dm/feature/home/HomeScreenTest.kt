@@ -2,9 +2,13 @@ package com.vertex.dm.feature.home
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -142,6 +146,45 @@ class HomeScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.home_filter_all))
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    // 1.12.9: compact redesign must not drop a filter or the Home FAB.
+    // Note: "Active"/"Paused"/"Failed" also appear as section-header text,
+    // so the chip is found by text + click action (headers aren't clickable).
+    @Test fun `all six filter chips still exist after the redesign`() {
+        val control = mockk<DownloadControlUseCase>(relaxed = true)
+        setContent(viewModel(control, listOf(download(1L, DownloadStatus.DOWNLOADING))))
+        listOf(
+            R.string.home_filter_all,
+            R.string.home_filter_active,
+            R.string.home_filter_queued,
+            R.string.home_filter_paused,
+            R.string.home_filter_failed,
+            R.string.home_filter_completed,
+        ).forEach { res ->
+            composeRule.onNode(
+                hasText(context.getString(res)).and(hasClickAction()),
+            ).assertExists()
+        }
+    }
+
+    @Test fun `home extended fab add download still exists`() {
+        val control = mockk<DownloadControlUseCase>(relaxed = true)
+        setContent(viewModel(control, listOf(download(1L, DownloadStatus.DOWNLOADING))))
+        composeRule.onNodeWithText(
+            context.getString(R.string.home_add_download),
+            useUnmergedTree = true,
+        ).assertExists()
+    }
+
+    @Test fun `search field and speed card still exist after the redesign`() {
+        val control = mockk<DownloadControlUseCase>(relaxed = true)
+        setContent(viewModel(control, listOf(download(1L, DownloadStatus.DOWNLOADING))))
+        composeRule.onNodeWithText(context.getString(R.string.home_search_hint)).assertExists()
+        // "Total speed" appears twice by design: the TopAppBar subtitle
+        // and the speed-card label — both must survive the redesign.
+        composeRule.onAllNodesWithText(context.getString(R.string.home_total_speed))
+            .assertCountEquals(2)
     }
 
     @Test fun `speed sparkline carries its content description`() {

@@ -1,9 +1,12 @@
 package com.vertex.dm.feature.home.components
 
 import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -16,6 +19,7 @@ import com.vertex.dm.core.common.DownloadStatus
 import com.vertex.dm.core.common.NetworkPolicy
 import com.vertex.dm.core.common.R as CommonR
 import com.vertex.dm.core.data.model.Download
+import com.vertex.dm.feature.home.R
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -117,5 +121,67 @@ class QueueSectionTest {
         composeRule.onNodeWithContentDescription(cancelDesc)
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    // 1.12.9: the queue row is two lines now (primary actions line 1,
+    // reorder/priority line 2) because the single 64 dp row left no room
+    // for the filename. Every control must still exist and delegate.
+    private fun setContentFull(
+        movedUp: MutableList<Long>,
+        movedDown: MutableList<Long>,
+        cycled: MutableList<Pair<Long, DownloadPriority>>,
+    ) {
+        composeRule.setContent {
+            QueueSection(
+                queued = listOf(download(1L), download(2L)),
+                onMoveUp = { movedUp += it },
+                onMoveDown = { movedDown += it },
+                onPriorityCycle = { id, priority -> cycled += id to priority },
+                onPause = {},
+                onCancel = {},
+                onClick = {},
+            )
+        }
+    }
+
+    @Test fun `move up disabled on the first row and delegates from the second`() {
+        val movedUp = mutableListOf<Long>()
+        val movedDown = mutableListOf<Long>()
+        val cycled = mutableListOf<Pair<Long, DownloadPriority>>()
+        setContentFull(movedUp, movedDown, cycled)
+        val upDesc = context.getString(R.string.queue_move_up)
+        composeRule.onAllNodesWithContentDescription(upDesc)[0].assertIsNotEnabled()
+        composeRule.onAllNodesWithContentDescription(upDesc)[1].performClick()
+        assertThat(movedUp).containsExactly(2L)
+    }
+
+    @Test fun `move down delegates from the first row and is disabled on the last`() {
+        val movedUp = mutableListOf<Long>()
+        val movedDown = mutableListOf<Long>()
+        val cycled = mutableListOf<Pair<Long, DownloadPriority>>()
+        setContentFull(movedUp, movedDown, cycled)
+        val downDesc = context.getString(R.string.queue_move_down)
+        composeRule.onAllNodesWithContentDescription(downDesc)[1].assertIsNotEnabled()
+        composeRule.onAllNodesWithContentDescription(downDesc)[0].performClick()
+        assertThat(movedDown).containsExactly(1L)
+    }
+
+    @Test fun `priority cycle delegates with the row id and current priority`() {
+        val movedUp = mutableListOf<Long>()
+        val movedDown = mutableListOf<Long>()
+        val cycled = mutableListOf<Pair<Long, DownloadPriority>>()
+        setContentFull(movedUp, movedDown, cycled)
+        composeRule.onAllNodesWithContentDescription(context.getString(R.string.queue_priority))[0]
+            .performClick()
+        assertThat(cycled).containsExactly(1L to DownloadPriority.NORMAL)
+    }
+
+    @Test fun `drag handle exists on every row`() {
+        val movedUp = mutableListOf<Long>()
+        val movedDown = mutableListOf<Long>()
+        val cycled = mutableListOf<Pair<Long, DownloadPriority>>()
+        setContentFull(movedUp, movedDown, cycled)
+        composeRule.onAllNodesWithContentDescription(context.getString(R.string.queue_drag_handle))
+            .assertCountEquals(2)
     }
 }

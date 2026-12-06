@@ -16,6 +16,13 @@ object VertexSpacing {
 
 object VertexComponentSize {
     val minTouchTarget = 48.dp
+    /**
+     * Compact touch target (Material 3 IconButton default size). Used only
+     * where a 48 dp row physically cannot fit every preserved control —
+     * the queue row's secondary reorder/priority actions (1.12.9). Primary
+     * actions (pause/cancel, filter chips) stay at 48 dp.
+     */
+    val compactTouchTarget = 40.dp
     val compactIcon = 40.dp
     val icon = 48.dp
     val fab = 56.dp

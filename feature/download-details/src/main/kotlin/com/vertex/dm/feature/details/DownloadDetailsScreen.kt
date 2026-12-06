@@ -110,7 +110,7 @@ fun DownloadDetailsScreen(
                         android.content.ClipboardManager::class.java,
                     )
                     clipboard?.setPrimaryClip(
-                        android.content.ClipData.newPlainText("Vertex", event.text),
+                        android.content.ClipData.newPlainText("Dragon", event.text),
                     )
                     snackbar.showSnackbar(copiedMsg)
                 }
@@ -270,9 +270,9 @@ private fun DetailsContent(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().imePadding(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp,
+            start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp,
         ),
     ) {
         // Header ring + status
@@ -284,9 +284,9 @@ private fun DetailsContent(
                         indeterminate = download.totalBytes <= 0 && download.isActive,
                         ringColor = statusColor,
                         label = "${(download.fraction * 100).toInt()}%",
-                        size = 92.dp,
+                        size = 80.dp,
                     )
-                    Spacer(Modifier.width(18.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
                             text = statusText(download.status),
@@ -318,7 +318,7 @@ private fun DetailsContent(
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
                         download.isActive -> OutlinedButton(
@@ -381,7 +381,7 @@ private fun DetailsContent(
                         stringResource(R.string.details_chunks, download.chunks.size),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     ChunkVisualization(chunks = download.chunks)
                 }
             }
@@ -395,13 +395,13 @@ private fun DetailsContent(
                         stringResource(R.string.details_speed_graph),
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
                     val speedGraphDesc = stringResource(R.string.details_speed_graph_desc)
                     Sparkline(
                         samples = download.speedSamples,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(80.dp)
+                            .height(56.dp)
                             .semantics(mergeDescendants = true) {
                                 contentDescription = speedGraphDesc
                             },
@@ -417,7 +417,7 @@ private fun DetailsContent(
                     stringResource(R.string.details_info),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 CollapsibleInfoRow(
                     label = stringResource(R.string.details_url),
                     value = download.url,
@@ -692,7 +692,7 @@ private fun TorrentFilesSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 androidx.compose.material3.Checkbox(
