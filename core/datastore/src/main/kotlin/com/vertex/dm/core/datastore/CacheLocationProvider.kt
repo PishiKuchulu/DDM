@@ -37,7 +37,13 @@ class CacheLocationProvider @Inject constructor(
     init {
         scope.launch {
             dataStore.preferences
-                .map { CacheLocationSetting(it.cacheLocationMode, it.cacheLocationCustomPath) }
+                .map {
+                    CacheLocationSetting(
+                        it.cacheLocationMode,
+                        it.cacheLocationCustomPath,
+                        it.cacheLocationCustomFolderUri,
+                    )
+                }
                 .collect {
                     cached.set(it)
                     firstValueLoaded.set(true)
@@ -49,7 +55,13 @@ class CacheLocationProvider @Inject constructor(
     /** Re-reads the setting from DataStore now (e.g. right after a switch). */
     suspend fun refresh() {
         val prefs = dataStore.preferences.first()
-        cached.set(CacheLocationSetting(prefs.cacheLocationMode, prefs.cacheLocationCustomPath))
+        cached.set(
+            CacheLocationSetting(
+                prefs.cacheLocationMode,
+                prefs.cacheLocationCustomPath,
+                prefs.cacheLocationCustomFolderUri,
+            ),
+        )
         firstValueLoaded.set(true)
         firstValue.countDown()
     }
@@ -76,6 +88,8 @@ class CacheLocationProvider @Inject constructor(
     override fun partsRoot(): File = CacheLocationResolver.partsRoot(context, setting())
 
     override fun torrentRoot(): File = CacheLocationResolver.torrentRoot(context, setting())
+
+    override fun customFolderUri(): String? = setting().customFolderUri
 
     override fun allPartsRoots(): List<File> =
         CacheLocationResolver.allPartsRoots(context, setting())

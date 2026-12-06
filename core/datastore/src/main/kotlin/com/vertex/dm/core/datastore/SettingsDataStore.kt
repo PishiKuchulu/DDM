@@ -142,6 +142,8 @@ class SettingsDataStore @Inject constructor(
         val MIN_FREE_STORAGE_MB = longPreferencesKey("min_free_storage_mb")
         val CACHE_LOCATION_MODE = stringPreferencesKey("cache_location_mode")
         val CACHE_LOCATION_CUSTOM_PATH = stringPreferencesKey("cache_location_custom_path")
+        val CACHE_LOCATION_CUSTOM_FOLDER_URI =
+            stringPreferencesKey("cache_location_custom_folder_uri")
 
         val CLIPBOARD_SUGGESTION = booleanPreferencesKey("clipboard_suggestion_enabled")
         val HISTORY_RETENTION_DAYS = intPreferencesKey("history_retention_days")
@@ -210,6 +212,7 @@ class SettingsDataStore @Inject constructor(
                 com.vertex.dm.core.common.cache.CacheLocationMode.INTERNAL,
             ),
             cacheLocationCustomPath = p[Keys.CACHE_LOCATION_CUSTOM_PATH],
+            cacheLocationCustomFolderUri = p[Keys.CACHE_LOCATION_CUSTOM_FOLDER_URI],
             clipboardSuggestionEnabled = p[Keys.CLIPBOARD_SUGGESTION] ?: true,
             historyRetentionDays = p[Keys.HISTORY_RETENTION_DAYS] ?: 0,
             analyticsOptIn = p[Keys.ANALYTICS_OPT_IN] ?: false,
@@ -388,6 +391,11 @@ class SettingsDataStore @Inject constructor(
     suspend fun setCacheLocationCustomPath(path: String?) = edit {
         if (path == null) it.remove(Keys.CACHE_LOCATION_CUSTOM_PATH)
         else it[Keys.CACHE_LOCATION_CUSTOM_PATH] = path
+    }
+
+    suspend fun setCacheLocationCustomFolderUri(uri: String?) = edit {
+        if (uri == null) it.remove(Keys.CACHE_LOCATION_CUSTOM_FOLDER_URI)
+        else it[Keys.CACHE_LOCATION_CUSTOM_FOLDER_URI] = uri
     }
     suspend fun setClipboardSuggestion(enabled: Boolean) =
         edit { it[Keys.CLIPBOARD_SUGGESTION] = enabled }

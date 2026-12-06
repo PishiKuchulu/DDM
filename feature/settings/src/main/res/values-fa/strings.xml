@@ -103,6 +103,13 @@
     <string name="settings_cache_cleared">کش پاک شد: %1$s آزاد شد</string>
     <string name="settings_cache_switched">محل کش تغییر کرد — %1$d پوشه منتقل شد، %2$d پوشه سر جایش ماند (در حال استفاده)</string>
     <string name="settings_cache_move_failed"> — %1$d پوشه منتقل نشد و در محل قبلی ماند</string>
+    <string name="settings_cache_folder">پوشه دلخواه</string>
+    <string name="settings_cache_folder_sub">بخش‌های موقت دانلود مستقیم در پوشه‌ای که انتخاب می‌کنید ذخیره می‌شوند. فایل‌های کاری تورنت روی حجم ذخیره‌سازی بالا می‌مانند.</string>
+    <string name="settings_cache_folder_choose">انتخاب پوشه</string>
+    <string name="settings_cache_folder_remove">حذف</string>
+    <string name="settings_cache_folder_none">پوشه‌ای انتخاب نشده است</string>
+    <string name="settings_cache_folder_unavailable">پوشه انتخاب‌شده دیگر در دسترس نیست — بخش‌های جدید تا انتخاب پوشه دیگر در حافظه داخلی ذخیره می‌شوند.</string>
+    <string name="settings_cache_folder_failed">پوشه انتخاب‌شده قابل استفاده نیست.</string>
 
     <!-- Privacy -->
     <string name="settings_privacy">حریم خصوصی</string>

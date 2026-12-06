@@ -3,12 +3,16 @@ package com.vertex.dm.core.network
 import com.vertex.dm.core.common.errors.VertexError
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
+import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 /**
@@ -187,6 +191,36 @@ class LinkProberTest {
     }
 
     @Test
+    fun `referrer is sent as Referer header`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-0/10")
+                .setBody("x"),
+        )
+        prober.probe(url(), referrer = "https://example.com/page").getOrThrow()
+        assertThat(server.takeRequest().getHeader("Referer"))
+            .isEqualTo("https://example.com/page")
+    }
+
+    @Test
+    fun `explicit Referer header wins over referrer`() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Range", "bytes 0-0/10")
+                .setBody("x"),
+        )
+        prober.probe(
+            url(),
+            headers = mapOf("Referer" to "https://other.example/x"),
+            referrer = "https://example.com/page",
+        ).getOrThrow()
+        assertThat(server.takeRequest().getHeader("Referer"))
+            .isEqualTo("https://other.example/x")
+    }
+
+    @Test
     fun `401 without credentials fails as expired`() = runTest {
         server.enqueue(MockResponse().setResponseCode(401))
         val result = prober.probe(url())
@@ -288,5 +322,102 @@ class LinkProberTest {
         assertThat(result.isFailure).isTrue()
         assertThat(result.exceptionOrNull()).isInstanceOf(VertexError.InvalidUrl::class.java)
         assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    // Regression test for the reported 1.12.6 failure: a host 302s to its
+    // own CDN on another host, and the CDN only serves the file to a
+    // request carrying the session cookie. The fake hosts resolve to
+    // loopback through a custom Dns, so no real DNS is involved.
+    private fun cdnGatedOnCookie() = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse =
+            if (request.getHeader("Cookie") == "session=secret") {
+                MockResponse()
+                    .setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-0/987654")
+                    .setHeader("Content-Type", "video/mp4")
+                    .setBody("x")
+            } else {
+                MockResponse().setResponseCode(403)
+            }
+    }
+
+    private fun fakeHostDns() = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            if (hostname.endsWith("example.com") || hostname.endsWith("example.net")) {
+                listOf(InetAddress.getByName("127.0.0.1"))
+            } else {
+                Dns.SYSTEM.lookup(hostname)
+            }
+    }
+
+    @Test
+    fun `same domain redirect to cookie gated cdn returns the size`() = runTest {
+        val cdn = MockWebServer()
+        cdn.start()
+        try {
+            cdn.dispatcher = cdnGatedOnCookie()
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    MockResponse().setResponseCode(302)
+                        .setHeader(
+                            "Location",
+                            "http://cdn.example.com:${cdn.port}/video.mp4",
+                        )
+            }
+            val client = OkHttpClient.Builder()
+                .dns(fakeHostDns())
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .addNetworkInterceptor(
+                    com.vertex.dm.core.network.di.RedirectHeaderStripInterceptor(),
+                )
+                .build()
+            val redirectingProber = LinkProber(client) { true }
+            val info = redirectingProber.probe(
+                "http://dl.example.com:${server.port}/video.mp4",
+                headers = mapOf("Cookie" to "session=secret"),
+            ).getOrThrow()
+            assertThat(info.totalBytes).isEqualTo(987_654)
+            assertThat(cdn.takeRequest().getHeader("Cookie")).isEqualTo("session=secret")
+        } finally {
+            cdn.shutdown()
+        }
+    }
+
+    @Test
+    fun `different domain redirect strips the cookie so the cdn refuses`() = runTest {
+        val cdn = MockWebServer()
+        cdn.start()
+        try {
+            cdn.dispatcher = cdnGatedOnCookie()
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    MockResponse().setResponseCode(302)
+                        .setHeader(
+                            "Location",
+                            "http://cdn.example.net:${cdn.port}/video.mp4",
+                        )
+            }
+            val client = OkHttpClient.Builder()
+                .dns(fakeHostDns())
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .addNetworkInterceptor(
+                    com.vertex.dm.core.network.di.RedirectHeaderStripInterceptor(),
+                )
+                .build()
+            val redirectingProber = LinkProber(client) { true }
+            // The CDN answers 403 without the cookie; credentials were
+            // supplied, so the prober reports unknown metadata instead of
+            // failing — the size stays unknown, which is the visible symptom.
+            val info = redirectingProber.probe(
+                "http://dl.example.com:${server.port}/video.mp4",
+                headers = mapOf("Cookie" to "session=secret"),
+            ).getOrThrow()
+            assertThat(info.totalBytes).isEqualTo(-1)
+            assertThat(cdn.takeRequest().getHeader("Cookie")).isNull()
+        } finally {
+            cdn.shutdown()
+        }
     }
 }

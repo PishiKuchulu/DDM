@@ -63,6 +63,7 @@ class SettingsScreenTest {
             cookieStore = mockk(relaxed = true),
             pinCredentialStore = mockk(relaxed = true),
             cacheLocation = mockk(relaxed = true),
+            partStore = mockk(relaxed = true),
             appContext = context,
             updateController = updateController,
         )
@@ -154,5 +155,29 @@ class SettingsScreenTest {
         val prefs = UserPreferences()
         setContent(viewModel(prefs, settings(prefs)))
         composeRule.onNodeWithText(context.getString(R.string.settings_title)).assertExists()
+    }
+
+    @Test fun `battery section shows custom cache folder row`() {
+        val prefs = UserPreferences()
+        setContent(viewModel(prefs, settings(prefs)))
+        expandSection(R.string.settings_battery)
+        composeRule.onNodeWithText(context.getString(R.string.settings_cache_folder))
+            .assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.settings_cache_folder_none))
+            .assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.settings_cache_folder_choose))
+            .assertExists()
+    }
+
+    @Test fun `battery section shows picked cache folder name`() {
+        val prefs = UserPreferences(
+            cacheLocationCustomFolderUri =
+                "content://com.android.externalstorage.documents/tree/primary%3AMyCache",
+        )
+        setContent(viewModel(prefs, settings(prefs)))
+        expandSection(R.string.settings_battery)
+        composeRule.onNodeWithText("MyCache").assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.settings_cache_folder_remove))
+            .assertExists()
     }
 }

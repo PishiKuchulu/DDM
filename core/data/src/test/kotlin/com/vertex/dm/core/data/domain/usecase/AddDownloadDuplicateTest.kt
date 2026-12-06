@@ -87,7 +87,7 @@ class AddDownloadDuplicateTest {
         coEvery { current() } answers { prefs.value }
     }
     private val prober = mockk<LinkProber>().apply {
-        coEvery { probe(any(), any(), any()) } returns Result.success(
+        coEvery { probe(any(), any(), any(), any(), any()) } returns Result.success(
             com.vertex.dm.core.network.model.LinkInfo(
                 finalUrl = "https://example.com/probed.bin",
                 fileName = "probed.bin",

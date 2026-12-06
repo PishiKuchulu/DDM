@@ -16,6 +16,13 @@ enum class CacheLocationMode {
 data class CacheLocationSetting(
     val mode: CacheLocationMode = CacheLocationMode.INTERNAL,
     val customPath: String? = null,
+    /**
+     * SAF tree Uri of a user-picked folder for DIRECT downloads' chunk parts,
+     * as an overlay on the volume choice: when set (and reachable), direct
+     * parts live under this folder; torrent work and HLS/DASH segments stay
+     * on the volume roots. Null means parts follow the volume mode.
+     */
+    val customFolderUri: String? = null,
 )
 
 /**
@@ -28,6 +35,9 @@ interface CacheLocationSource {
     fun cacheRoot(): java.io.File
     fun partsRoot(): java.io.File
     fun torrentRoot(): java.io.File
+
+    /** SAF tree Uri of the user-picked folder for direct-download parts, if any. */
+    fun customFolderUri(): String? = null
 
     /** Every parts root that may hold leftovers: the current one plus the legacy internal one. */
     fun allPartsRoots(): List<java.io.File>

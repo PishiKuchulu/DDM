@@ -28,9 +28,16 @@ annotation class ProbeClient
 
 /**
  * Strips credential and custom headers when OkHttp follows a redirect to a
- * different host, or downgrades https to http. OkHttp itself only strips
- * Authorization on cross-host redirects; Cookie and per-download custom
- * headers would otherwise leak to the redirect target.
+ * different registrable domain, or downgrades https to http. OkHttp itself
+ * only strips Authorization on cross-host redirects; Cookie and
+ * per-download custom headers would otherwise leak to the redirect target.
+ *
+ * A redirect to another host under the SAME registrable domain keeps its
+ * headers: file hosts 302 to their own CDN (`dl.example.com` →
+ * `cdn.example.com`), and stripping the cookie there makes the CDN answer
+ * 403, which the engine reads as an expired link. The comparison is on
+ * the registrable domain (eTLD+1), not the raw host, so `evil.co.uk` and
+ * `victim.co.uk` still count as different owners.
  *
  * This must be a *network* interceptor: application interceptors run once
  * per call, before redirects are followed, so they never see a follow-up.
@@ -67,6 +74,12 @@ class RedirectHeaderStripInterceptor(
             }
         }
         if (!crossHost && !downgrade) return chain.proceed(request)
+        // Same registrable domain and no downgrade: the redirect target is
+        // the same owner (typically the host's own CDN), so the cookie and
+        // custom headers it needs stay. Anything else is stripped below.
+        val sameOwner = com.vertex.dm.core.common.util.RegistrableDomain
+            .sameRegistrableDomain(url.host, origin.host)
+        if (sameOwner && !downgrade) return chain.proceed(request)
         val stripped = request.newBuilder()
         for (name in request.headers.names()) {
             if (name.lowercase() !in SAFE_ON_REDIRECT) stripped.removeHeader(name)

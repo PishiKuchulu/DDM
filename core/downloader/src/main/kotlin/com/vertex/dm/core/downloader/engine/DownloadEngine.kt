@@ -260,8 +260,8 @@ class DownloadEngine @Inject constructor(
         val chunks = chunkDao.getByDownloadId(id)
         chunkDao.deleteForDownload(id)
         if (deleteTempFiles) {
-            chunks.forEach { runCatching { File(it.tempFilePath).delete() } }
-            runCatching { storageManager.tempDirFor(id).deleteRecursively() }
+            chunks.forEach { runCatching { storageManager.parts().deletePart(it.tempFilePath) } }
+            runCatching { storageManager.parts().deleteEntry(id) }
         }
         progressInternal.update { it - id }
         pump()
@@ -541,6 +541,13 @@ class DownloadEngine @Inject constructor(
             var chunks = chunkDao.getByDownloadId(id)
             if (chunks.isEmpty()) {
                 chunks = planAndInsertChunks(entity)
+            } else if (chunks.any { !storageManager.parts().isLocatorReachable(it.tempFilePath) }) {
+                // The parts' home is gone (picked folder revoked, volume
+                // removed): the bytes are unrecoverable, so re-plan from zero
+                // on the current store instead of failing every chunk.
+                chunkDao.deleteForDownload(id)
+                runCatching { storageManager.parts().deleteEntry(id) }
+                chunks = planAndInsertChunks(entity)
             }
             handle.chunkProgress.putAll(chunks.associate { it.chunkIndex to it.downloadedBytes })
             handle.speedTracker.onBytes(handle.chunkProgress.values.sum())
@@ -636,7 +643,6 @@ class DownloadEngine @Inject constructor(
             supportsRange = entity.serverSupportsRange,
             requestedConnections = entity.connectionCount,
         )
-        val tempDir = storageManager.tempDirFor(entity.id)
         val rows = plan.mapIndexed { index, part ->
             DownloadChunkEntity(
                 downloadId = entity.id,
@@ -645,10 +651,7 @@ class DownloadEngine @Inject constructor(
                 endByte = part.endByte,
                 downloadedBytes = 0,
                 status = "PENDING",
-                tempFilePath = File(
-                    tempDir,
-                    ChunkDownloadTask.fileNameFor(entity.id, index),
-                ).absolutePath,
+                tempFilePath = storageManager.newPartLocator(entity.id, index),
                 eTag = entity.eTag,
                 lastUpdated = System.currentTimeMillis(),
             )
@@ -667,7 +670,7 @@ class DownloadEngine @Inject constructor(
         handle: Handle,
         entity: DownloadEntity,
     ): List<DownloadChunkEntity> {
-        runCatching { storageManager.tempDirFor(id).deleteRecursively() }
+        runCatching { storageManager.parts().deleteEntry(id) }
         chunkDao.deleteForDownload(id)
         handle.chunkProgress.clear()
         handle.speedTracker.reset()
@@ -1155,20 +1158,33 @@ class DownloadEngine @Inject constructor(
         retryPolicy: RetryPolicy,
     ) {
         var attempts = 0
+        var liveChunk = chunk
         while (true) {
-            val current = handle.chunkProgress[chunk.chunkIndex] ?: chunk.downloadedBytes
+            val current = handle.chunkProgress[liveChunk.chunkIndex] ?: liveChunk.downloadedBytes
+            val opened = storageManager.parts().openPart(
+                downloadId = liveChunk.downloadId,
+                chunkIndex = liveChunk.chunkIndex,
+                locator = liveChunk.tempFilePath,
+                create = true,
+            )
+            // A recreated SAF document gets a new Uri: persist it, or
+            // assembly would open the stale one.
+            if (opened.locator != liveChunk.tempFilePath) {
+                liveChunk = liveChunk.copy(tempFilePath = opened.locator)
+                chunkDao.updateAll(listOf(liveChunk))
+            }
             val task = ChunkDownloadTask(
                 client = taskClient,
                 url = entity.url,
                 userAgent = entity.userAgent,
                 referrer = entity.referrer,
                 extraHeaders = headers,
-                chunkIndex = chunk.chunkIndex,
-                startByte = chunk.startByte,
-                endByte = chunk.endByte,
+                chunkIndex = liveChunk.chunkIndex,
+                startByte = liveChunk.startByte,
+                endByte = liveChunk.endByte,
                 alreadyDownloaded = current,
-                tempFile = File(chunk.tempFilePath),
-                etag = chunk.eTag ?: entity.eTag,
+                part = opened.part,
+                etag = liveChunk.eTag ?: entity.eTag,
                 rateLimiter = limiter,
                 bufferSize = bufferSize,
                 callRegistry = handle.calls,

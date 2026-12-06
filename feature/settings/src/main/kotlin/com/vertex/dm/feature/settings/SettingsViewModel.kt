@@ -19,6 +19,7 @@ import com.vertex.dm.core.common.ConflictPolicy
 import com.vertex.dm.core.datastore.CacheLocationProvider
 import com.vertex.dm.core.datastore.ThemeModePref
 import com.vertex.dm.core.datastore.UserPreferences
+import com.vertex.dm.core.storage.PartStore
 import com.vertex.dm.core.storage.SafHelper
 import com.vertex.dm.core.data.scheduler.DownloadScheduleWorker
 import com.vertex.dm.core.datastore.CookieStore
@@ -60,7 +61,20 @@ data class CacheInfo(
     val rootPath: String = "",
     val rootFreeBytes: Long = 0L,
     val volumes: List<CacheVolumeInfo> = emptyList(),
+    /** SAF tree Uri of the user-picked folder for direct-download parts, if any. */
+    val customFolderUri: String? = null,
+    /** Display name derived from [customFolderUri], e.g. `Downloads/MyCache`. */
+    val customFolderDisplayName: String? = null,
 )
+
+/** Human-readable name for a picked SAF tree Uri, e.g. `Downloads/MyCache`. */
+internal fun cacheFolderDisplayName(uriString: String?): String? {
+    val raw = uriString?.let {
+        runCatching { Uri.parse(it).lastPathSegment }.getOrNull()
+    } ?: return null
+    val decoded = Uri.decode(raw) ?: raw
+    return decoded.substringAfter(':').ifBlank { decoded }.ifBlank { null }
+}
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -71,6 +85,7 @@ class SettingsViewModel @Inject constructor(
     private val cookieStore: CookieStore,
     private val pinCredentialStore: PinCredentialStore,
     private val cacheLocation: CacheLocationProvider,
+    private val partStore: PartStore,
     @ApplicationContext private val appContext: Context,
     val updateController: AppUpdateController,
 ) : ViewModel() {
@@ -80,7 +95,11 @@ class SettingsViewModel @Inject constructor(
 
     /** Cache-location display info, derived from preferences (never from the provider cache). */
     val cacheInfo: StateFlow<CacheInfo> = settings.preferences.map { prefs ->
-        val setting = CacheLocationSetting(prefs.cacheLocationMode, prefs.cacheLocationCustomPath)
+        val setting = CacheLocationSetting(
+            prefs.cacheLocationMode,
+            prefs.cacheLocationCustomPath,
+            prefs.cacheLocationCustomFolderUri,
+        )
         val root = CacheLocationResolver.cacheRoot(appContext, setting)
         CacheInfo(
             mode = prefs.cacheLocationMode,
@@ -92,20 +111,34 @@ class SettingsViewModel @Inject constructor(
             volumes = CacheLocationResolver.availableCustomRoots(appContext).map {
                 CacheVolumeInfo(it.absolutePath, runCatching { it.usableSpace }.getOrDefault(0L))
             },
+            customFolderUri = prefs.cacheLocationCustomFolderUri,
+            customFolderDisplayName = cacheFolderDisplayName(prefs.cacheLocationCustomFolderUri),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CacheInfo())
 
     private val cacheSizeInternal = MutableStateFlow(0L)
     val cacheSizeBytes: StateFlow<Long> = cacheSizeInternal.asStateFlow()
 
+    /** True when a SAF folder is configured but currently unreachable: new parts fall back to internal storage. */
+    private val cacheFolderFallbackInternal = MutableStateFlow(false)
+    val cacheFolderFallbackActive: StateFlow<Boolean> = cacheFolderFallbackInternal.asStateFlow()
+
     /** Recomputes the managed-cache size on a background thread. */
     fun refreshCacheSize() = launch {
         val size = withContext(Dispatchers.IO) {
-            CacheMaintenance.totalSizeBytes(
-                cacheLocation.allPartsRoots() + cacheLocation.allTorrentRoots(),
-            )
+            // PartStore.totalSizeBytes already covers every File parts root
+            // plus the SAF folder; only torrent roots are added here.
+            partStore.totalSizeBytes() +
+                CacheMaintenance.totalSizeBytes(cacheLocation.allTorrentRoots())
         }
         cacheSizeInternal.value = size
+    }
+
+    /** Re-reads whether the picked SAF folder is currently reachable. */
+    fun refreshCacheFolderState() = launch {
+        cacheFolderFallbackInternal.value = withContext(Dispatchers.IO) {
+            partStore.isSafFallbackActive()
+        }
     }
 
     /** Shared with the launch update dialog; Settings only observes it. */
@@ -240,15 +273,34 @@ class SettingsViewModel @Inject constructor(
             if (mode == CacheLocationMode.CUSTOM) customPath else null,
         )
         cacheLocation.refresh()
+        val folderUri = settings.current().cacheLocationCustomFolderUri
         val outcome = withContext(Dispatchers.IO) {
-            val (isActiveDownload, isActiveTorrent) = activePredicates()
-            CacheMaintenance.migrateIdle(
+            val (isActiveDownload, isActiveTorrent, isDirect) = activePredicates()
+            // When a SAF folder is the current direct store, DIRECT entries
+            // are the part store's job: skip them in the File migration so
+            // each idle entry is counted as moved exactly once.
+            val folderIsDirectStore = folderUri != null &&
+                !partStore.isSafFallbackActive()
+            val isActiveForFile: (Long) -> Boolean = { id ->
+                isActiveDownload(id) || (folderIsDirectStore && isDirect(id))
+            }
+            val fileOutcome = CacheMaintenance.migrateIdle(
                 fromParts = CacheLocationResolver.partsRoot(appContext, oldSetting),
                 toParts = cacheLocation.partsRoot(),
                 fromTorrents = CacheLocationResolver.torrentRoot(appContext, oldSetting),
                 toTorrents = cacheLocation.torrentRoot(),
-                isActiveDownload = isActiveDownload,
+                isActiveDownload = isActiveForFile,
                 isActiveTorrent = isActiveTorrent,
+            )
+            val safOutcome = partStore.migrateIdleDirectEntries(
+                isActiveDownload,
+                isDirect,
+                useSaf = folderIsDirectStore,
+            )
+            CacheMaintenance.MoveOutcome(
+                fileOutcome.moved + safOutcome.moved,
+                maxOf(fileOutcome.skippedActive, safOutcome.skippedActive),
+                fileOutcome.failed + safOutcome.failed,
             )
         }
         refreshCacheSize()
@@ -264,15 +316,91 @@ class SettingsViewModel @Inject constructor(
         eventsInternal.emit(SettingsEvent.CacheNotice(message))
     }
 
+    /**
+     * Picks an arbitrary folder for DIRECT downloads' chunk parts. The
+     * folder is saved only when it actually opens; a dead pick is rejected
+     * with an error instead of silently falling back.
+     */
+    fun selectCustomCacheFolder(uri: Uri) = launch {
+        safHelper.persistTreePermission(uri)
+        settings.setCacheLocationCustomFolderUri(uri.toString())
+        cacheLocation.refresh()
+        val outcome = withContext(Dispatchers.IO) {
+            if (partStore.isSafFallbackActive()) {
+                null
+            } else {
+                val (isActiveDownload, _, isDirect) = activePredicates()
+                partStore.migrateIdleDirectEntries(isActiveDownload, isDirect, useSaf = true)
+            }
+        }
+        if (outcome == null) {
+            settings.setCacheLocationCustomFolderUri(null)
+            cacheLocation.refresh()
+            refreshCacheFolderState()
+            eventsInternal.emit(SettingsEvent.Error(R.string.settings_cache_folder_failed))
+            return@launch
+        }
+        refreshCacheSize()
+        refreshCacheFolderState()
+        eventsInternal.emit(
+            SettingsEvent.CacheNotice(
+                appContext.getString(
+                    R.string.settings_cache_switched,
+                    outcome.moved,
+                    outcome.skippedActive,
+                ) + if (outcome.failed.isNotEmpty()) {
+                    appContext.getString(R.string.settings_cache_move_failed, outcome.failed.size)
+                } else {
+                    ""
+                },
+            ),
+        )
+    }
+
+    /**
+     * Removes the picked folder: idle DIRECT parts move back to the volume
+     * store. The move runs *before* the folder Uri is cleared, while the
+     * SAF dir can still be opened; clearing first would strand the parts.
+     */
+    fun clearCustomCacheFolder() = launch {
+        val outcome = withContext(Dispatchers.IO) {
+            val (isActiveDownload, _, isDirect) = activePredicates()
+            partStore.migrateIdleDirectEntries(isActiveDownload, isDirect, useSaf = false)
+        }
+        settings.setCacheLocationCustomFolderUri(null)
+        cacheLocation.refresh()
+        refreshCacheSize()
+        refreshCacheFolderState()
+        eventsInternal.emit(
+            SettingsEvent.CacheNotice(
+                appContext.getString(
+                    R.string.settings_cache_switched,
+                    outcome.moved,
+                    outcome.skippedActive,
+                ) + if (outcome.failed.isNotEmpty()) {
+                    appContext.getString(R.string.settings_cache_move_failed, outcome.failed.size)
+                } else {
+                    ""
+                },
+            ),
+        )
+    }
+
     /** Deletes only idle cache: never a running, paused or seeding download's files. */
     fun clearCache() = launch {
         val outcome = withContext(Dispatchers.IO) {
-            val (isActiveDownload, isActiveTorrent) = activePredicates()
-            CacheMaintenance.clearIdle(
-                partsRoots = cacheLocation.allPartsRoots(),
+            val (isActiveDownload, isActiveTorrent, _) = activePredicates()
+            val safOutcome = partStore.clearIdleDirectEntries(isActiveDownload)
+            val torrentOutcome = CacheMaintenance.clearIdle(
+                partsRoots = emptyList(),
                 torrentRoots = cacheLocation.allTorrentRoots(),
                 isActiveDownload = isActiveDownload,
                 isActiveTorrent = isActiveTorrent,
+            )
+            CacheMaintenance.ClearOutcome(
+                safOutcome.deletedDirs + torrentOutcome.deletedDirs,
+                safOutcome.freedBytes + torrentOutcome.freedBytes,
+                maxOf(safOutcome.skippedActive, torrentOutcome.skippedActive),
             )
         }
         refreshCacheSize()
@@ -290,7 +418,11 @@ class SettingsViewModel @Inject constructor(
      * Idle means the download row is gone or terminal. A completed torrent
      * still counts as active while its seed snapshot exists.
      */
-    private suspend fun activePredicates(): Pair<(Long) -> Boolean, (Long) -> Boolean> {
+    private suspend fun activePredicates(): Triple<
+        (Long) -> Boolean,
+        (Long) -> Boolean,
+        (Long) -> Boolean,
+        > {
         val downloads = downloadsRepository.observeDownloads().first()
         val byId = downloads.associateBy { it.id }
         val seedingIds = byId.values
@@ -307,7 +439,10 @@ class SettingsViewModel @Inject constructor(
             download != null && download.kind == DownloadKind.TORRENT &&
                 (!download.status.isTerminal || id in seedingIds)
         }
-        return isActiveDownload to isActiveTorrent
+        val isDirect: (Long) -> Boolean = { id ->
+            byId[id]?.kind == DownloadKind.DIRECT
+        }
+        return Triple(isActiveDownload, isActiveTorrent, isDirect)
     }
 
     // Privacy

@@ -38,15 +38,25 @@ class LinkProber @Inject constructor(
      *   connect timeout (the engine passes the user's setting).
      * @param headers cookies/custom headers for this download; without them
      *   an authenticated URL fails here before the chunks ever run.
+     * @param referrer the download's referrer, sent as `Referer` exactly
+     *   like the chunk phase sends it; an explicit `Referer` entry in
+     *   [headers] wins.
      */
     suspend fun probe(
         url: String,
         userAgent: String? = null,
         connectTimeoutSeconds: Int? = null,
         headers: Map<String, String> = emptyMap(),
+        referrer: String? = null,
     ): Result<LinkInfo> = runCatching {
         if (!urlCheck(url)) throw VertexError.InvalidUrl(url)
-        val credentialsSupplied = headers.keys.any {
+        val mergedHeaders = headers.toMutableMap()
+        if (referrer != null &&
+            mergedHeaders.keys.none { it.equals("Referer", ignoreCase = true) }
+        ) {
+            mergedHeaders["Referer"] = referrer
+        }
+        val credentialsSupplied = mergedHeaders.keys.any {
             it.equals("Cookie", ignoreCase = true) ||
                 it.equals("Authorization", ignoreCase = true)
         }
@@ -55,7 +65,7 @@ class LinkProber @Inject constructor(
             .header("Range", "bytes=0-0")
             .apply {
                 if (userAgent != null) header("User-Agent", userAgent)
-                headers.forEach { (k, v) -> header(k, v) }
+                mergedHeaders.forEach { (k, v) -> header(k, v) }
             }
             .get()
             .build()

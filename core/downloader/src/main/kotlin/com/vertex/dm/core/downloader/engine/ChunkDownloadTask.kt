@@ -1,12 +1,12 @@
 package com.vertex.dm.core.downloader.engine
 
 import com.vertex.dm.core.common.errors.VertexError
+import com.vertex.dm.core.storage.PartFileNames
+import com.vertex.dm.core.storage.SeekablePart
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.io.File
 import java.io.IOException
-import java.io.RandomAccessFile
 
 /**
  * Downloads one byte range into its temp part file, honoring the rate limiter
@@ -36,7 +36,12 @@ class ChunkDownloadTask(
     /** Inclusive end; -1 = stream until EOF. */
     private val endByte: Long,
     private val alreadyDownloaded: Long,
-    private val tempFile: File,
+    /**
+     * Open random-access handle to this chunk's part file. The caller opens
+     * a fresh handle per attempt (the task closes it); the part may live on
+     * a plain path or in a user-picked SAF folder.
+     */
+    private val part: SeekablePart,
     private val etag: String?,
     private val rateLimiter: RateLimiter,
     private val bufferSize: Int = 64 * 1024,
@@ -69,8 +74,8 @@ class ChunkDownloadTask(
         // DB offset is not proof the bytes are on disk. A part shorter than
         // the trusted offset means the prefix is gone: restart this chunk
         // from zero instead of seeking past EOF and writing a zero hole.
-        // File.length() is 0 for a missing file, which resets correctly too.
-        if (tempFile.length() < downloaded) downloaded = 0
+        // length() is 0 for a missing part, which resets correctly too.
+        if (part.length() < downloaded) downloaded = 0
         if (endByte >= 0 && downloaded >= (endByte - startByte + 1)) {
             return Outcome.Completed(downloaded)
         }
@@ -133,11 +138,11 @@ class ChunkDownloadTask(
 
                 val body = response.body ?: throw IOException("Empty body")
                 val expectedTotal = if (endByte >= 0) endByte - startByte + 1 else -1L
-                RandomAccessFile(tempFile, "rw").use { raf ->
+                part.use {
                     // Drop bytes a previous failed attempt may have left beyond
                     // the trusted offset so assembly never sees stale data.
-                    if (raf.length() > downloaded) raf.setLength(downloaded)
-                    raf.seek(downloaded)
+                    if (part.length() > downloaded) part.setLength(downloaded)
+                    part.seek(downloaded)
                     val source = body.byteStream()
                     val buffer = ByteArray(bufferSize)
                     while (true) {
@@ -150,12 +155,12 @@ class ChunkDownloadTask(
                         }
                         val read = source.read(buffer, 0, toRead)
                         if (read <= 0) break
-                        raf.write(buffer, 0, read)
+                        part.write(buffer, 0, read)
                         downloaded += read
                         onProgress(downloaded)
                         rateLimiter.acquire(read)
                     }
-                    raf.fd.sync()
+                    part.sync()
                 }
 
                 // Verify chunk completeness when size is known.
@@ -171,7 +176,7 @@ class ChunkDownloadTask(
 
     companion object {
         fun fileNameFor(downloadId: Long, chunkIndex: Int): String =
-            "d${downloadId}_c$chunkIndex.part"
+            PartFileNames.fileNameFor(downloadId, chunkIndex)
 
         /** Matches the leading offset of a `Content-Range: bytes 100-200/1234` header. */
         private val CONTENT_RANGE_START = Regex("""^bytes\s+(\d+)-""", RegexOption.IGNORE_CASE)

@@ -69,6 +69,7 @@ class CleanupWorkerTest {
                 downloadDao = db.downloadDao(),
                 torrentMetadataDao = db.torrentMetadataDao(),
                 settings = settings,
+                partStore = mockk(relaxed = true),
             )
         }
         return TestListenableWorkerBuilder<CleanupWorker>(context)

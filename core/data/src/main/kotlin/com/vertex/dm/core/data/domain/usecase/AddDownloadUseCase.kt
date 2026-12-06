@@ -64,7 +64,15 @@ class AddDownloadUseCase @Inject constructor(
         // Stream manifests and magnets are handled by their dedicated engines;
         // never send an HTTP probe to a non-HTTP URI.
         val info = if (detectedKind == DownloadKind.DIRECT && !isMagnet) {
-            linkProber.probe(url, request.userAgent).getOrNull()
+            // The probe must send what the chunks will send: without the
+            // download's own headers a cookie-gated host 403s here and the
+            // add fails before any chunk runs.
+            linkProber.probe(
+                url,
+                request.userAgent,
+                headers = request.headers,
+                referrer = request.referrer,
+            ).getOrNull()
         } else null
         if (detectedKind == DownloadKind.DIRECT) {
             detectedKind = when (info?.mimeType?.lowercase()) {

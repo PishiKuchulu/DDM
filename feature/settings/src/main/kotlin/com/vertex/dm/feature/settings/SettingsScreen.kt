@@ -133,6 +133,7 @@ fun SettingsScreen(
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val cacheInfo by viewModel.cacheInfo.collectAsStateWithLifecycle()
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
+    val cacheFolderFallbackActive by viewModel.cacheFolderFallbackActive.collectAsStateWithLifecycle()
     var expandedSections by rememberSaveable { mutableStateOf(listOf(SECTION_GENERAL)) }
     fun toggleSection(key: String) {
         expandedSections = if (key in expandedSections) expandedSections - key else expandedSections + key
@@ -168,6 +169,12 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
         if (uri != null) viewModel.onDefaultFolderPicked(uri)
+    }
+
+    val cacheFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) viewModel.selectCustomCacheFolder(uri)
     }
 
     Scaffold(
@@ -233,7 +240,9 @@ fun SettingsScreen(
                 viewModel,
                 cacheInfo = cacheInfo,
                 cacheSizeBytes = cacheSizeBytes,
+                cacheFolderFallbackActive = cacheFolderFallbackActive,
                 onChooseVolume = { showVolumeDialog = true },
+                onChooseCacheFolder = { cacheFolderPicker.launch(null) },
                 onClearCache = { showClearCacheDialog = true },
                 expanded = SECTION_BATTERY in expandedSections,
                 onToggle = { toggleSection(SECTION_BATTERY) },
@@ -1392,7 +1401,9 @@ private fun BatteryStorageSection(
     viewModel: SettingsViewModel,
     cacheInfo: CacheInfo,
     cacheSizeBytes: Long,
+    cacheFolderFallbackActive: Boolean,
     onChooseVolume: () -> Unit,
+    onChooseCacheFolder: () -> Unit,
     onClearCache: () -> Unit,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -1420,7 +1431,10 @@ private fun BatteryStorageSection(
     }
     val context = LocalContext.current
     LaunchedEffect(expanded) {
-        if (expanded) viewModel.refreshCacheSize()
+        if (expanded) {
+            viewModel.refreshCacheSize()
+            viewModel.refreshCacheFolderState()
+        }
     }
     AccordionCard(
         title = stringResource(R.string.settings_battery),
@@ -1549,6 +1563,38 @@ private fun BatteryStorageSection(
                         Text(stringResource(R.string.settings_cache_choose_volume))
                     }
                 },
+            )
+        }
+        Text(
+            stringResource(R.string.settings_cache_folder),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            stringResource(R.string.settings_cache_folder_sub),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SettingRow(
+            title = cacheInfo.customFolderDisplayName
+                ?: stringResource(R.string.settings_cache_folder_none),
+            trailing = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onChooseCacheFolder) {
+                        Text(stringResource(R.string.settings_cache_folder_choose))
+                    }
+                    if (cacheInfo.customFolderUri != null) {
+                        TextButton(onClick = { viewModel.clearCustomCacheFolder() }) {
+                            Text(stringResource(R.string.settings_cache_folder_remove))
+                        }
+                    }
+                }
+            },
+        )
+        if (cacheInfo.customFolderUri != null && cacheFolderFallbackActive) {
+            Text(
+                stringResource(R.string.settings_cache_folder_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
             )
         }
         SettingRow(

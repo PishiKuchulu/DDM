@@ -40,7 +40,7 @@ class AddDownloadConflictTest {
         coEvery { current() } answers { prefs.value }
     }
     private val prober = mockk<LinkProber>().apply {
-        coEvery { probe(any(), any(), any()) } returns Result.success(
+        coEvery { probe(any(), any(), any(), any(), any()) } returns Result.success(
             LinkInfo(
                 finalUrl = "https://example.com/file.bin",
                 fileName = "file.bin",

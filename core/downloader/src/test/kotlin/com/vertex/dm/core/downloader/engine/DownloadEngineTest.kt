@@ -8,6 +8,8 @@ import com.google.common.truth.Truth.assertThat
 import com.vertex.dm.core.common.NetworkPolicy
 import com.vertex.dm.core.common.NetworkStatus
 import com.vertex.dm.core.common.NetworkType
+import com.vertex.dm.core.common.cache.CacheLocationSetting
+import com.vertex.dm.core.common.cache.CacheLocationSource
 import com.vertex.dm.core.database.VertexDatabase
 import com.vertex.dm.core.database.entity.DownloadChunkEntity
 import com.vertex.dm.core.database.entity.DownloadEntity
@@ -16,6 +18,13 @@ import com.vertex.dm.core.downloader.media.MediaManifestDownloader
 import com.vertex.dm.core.downloader.model.EngineConditions
 import com.vertex.dm.core.network.LinkProber
 import com.vertex.dm.core.network.NetworkMonitor
+import com.vertex.dm.core.storage.PartStore
+import com.vertex.dm.core.storage.PartStores
+import com.vertex.dm.core.storage.SafEntry
+import com.vertex.dm.core.storage.SafFile
+import com.vertex.dm.core.storage.SafTree
+import com.vertex.dm.core.storage.SafTreeAccessor
+import com.vertex.dm.core.storage.SeekablePart
 import com.vertex.dm.core.storage.StorageManager
 import com.vertex.dm.core.storage.model.DownloadTarget
 import com.vertex.dm.core.torrent.engine.TorrentEngine
@@ -88,6 +97,128 @@ class DownloadEngineTest {
     private lateinit var engine: DownloadEngine
 
     private val payload = ByteArray(100) { it.toByte() }
+
+    /**
+     * In-memory SAF tree for the picked-folder engine tests (mirrors the
+     * fake in PartStoreTest; test source sets cannot share it). The
+     * DocumentFile/PFD path is covered by ChannelSeekablePartTest.
+     */
+    private companion object {
+        const val SAF_FOLDER_URI =
+            "content://com.android.externalstorage.documents/tree/primary%3AMyCache"
+    }
+
+    private class MemorySeekablePart(private val file: MemorySafFile) : SeekablePart {
+        private var position = 0L
+        override fun length(): Long = file.data.size.toLong()
+        override fun setLength(size: Long) {
+            file.data = file.data.copyOf(size.toInt())
+            if (position > size) position = size
+        }
+        override fun seek(position: Long) {
+            require(position >= 0) { "Negative seek position: $position" }
+            this.position = position
+        }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val available = file.data.size.toLong() - position
+            if (available <= 0) return -1
+            val n = minOf(length.toLong(), available).toInt()
+            file.data.copyInto(buffer, offset, position.toInt(), position.toInt() + n)
+            position += n
+            return n
+        }
+        override fun write(buffer: ByteArray, offset: Int, length: Int) {
+            val end = position.toInt() + length
+            if (end > file.data.size) file.data = file.data.copyOf(end)
+            buffer.copyInto(file.data, position.toInt(), offset, offset + length)
+            position += length
+        }
+        override fun sync() {}
+        override fun close() {}
+    }
+
+    private class MemorySafFile(
+        override val uriString: String,
+        val name: String,
+        var parent: MemorySafDir?,
+    ) : SafFile {
+        var data = ByteArray(0)
+        override fun length(): Long = data.size.toLong()
+        override fun delete(): Boolean {
+            parent?.children?.remove(name)
+            return true
+        }
+        override fun openPart(): SeekablePart = MemorySeekablePart(this)
+    }
+
+    private class MemorySafDir(
+        val uriString: String,
+        val name: String,
+        var parent: MemorySafDir?,
+    ) : SafTree {
+        val children = LinkedHashMap<String, Any>()
+        override fun findDir(name: String): SafTree? = children[name] as? MemorySafDir
+        override fun createDir(name: String): SafTree? {
+            findDir(name)?.let { return it }
+            val dir = MemorySafDir("$uriString/$name", name, this)
+            children[name] = dir
+            return dir
+        }
+        override fun findFile(name: String): SafFile? = children[name] as? MemorySafFile
+        override fun createFile(name: String, mimeType: String): SafFile? {
+            (children[name] as? MemorySafFile)?.delete()
+            val file = MemorySafFile("$uriString/$name", name, this)
+            children[name] = file
+            return file
+        }
+        override fun listEntries(): List<SafEntry> = children.map { (childName, child) ->
+            SafEntry(
+                childName,
+                child is MemorySafDir,
+                if (child is MemorySafFile) child.length() else 0L,
+            )
+        }
+        override fun delete(): Boolean {
+            parent?.children?.remove(name)
+            return true
+        }
+    }
+
+    private class MemorySafTreeAccessor : SafTreeAccessor {
+        var root: MemorySafDir? = null
+        fun addRoot(uri: String): MemorySafDir {
+            val dir = MemorySafDir(uri, "", null)
+            root = dir
+            return dir
+        }
+        override fun rootTree(treeUriString: String): SafTree? =
+            root?.takeIf { it.uriString == treeUriString }
+        override fun document(uriString: String): SafFile? {
+            val root = root ?: return null
+            if (!uriString.startsWith(root.uriString + "/")) return null
+            var current: Any = root
+            for (segment in uriString.removePrefix(root.uriString + "/").split("/")) {
+                current = (current as? MemorySafDir)?.children?.get(segment) ?: return null
+            }
+            return current as? MemorySafFile
+        }
+    }
+
+    /** A real part store rooted at the test work dir; SAF-backed when a folder is given. */
+    private fun partStore(folderUri: String?, accessor: SafTreeAccessor?): PartStore =
+        PartStores.create(
+            context,
+            object : CacheLocationSource {
+                override fun setting() = CacheLocationSetting(customFolderUri = folderUri)
+                override fun cacheRoot(): File = workDir
+                override fun partsRoot(): File = File(workDir, "parts")
+                override fun torrentRoot(): File = File(workDir, "torrents")
+                override fun customFolderUri(): String? = folderUri
+                override fun allPartsRoots(): List<File> = listOf(File(workDir, "parts"))
+                override fun allTorrentRoots(): List<File> = listOf(File(workDir, "torrents"))
+            },
+            accessor = accessor ?: com.vertex.dm.core.storage.DocumentFileSafTreeAccessor(context),
+        )
 
     /** Routes every TCP connect to 127.0.0.1 on the requested port. */
     private class LoopbackSocketFactory : SocketFactory() {
@@ -189,27 +320,7 @@ class DownloadEngineTest {
             it.start()
         }
         workDir = tmp.newFolder("work")
-        storage = mockk<StorageManager>().apply {
-            every { tempDirFor(any()) } answers {
-                File(workDir, "parts-${firstArg<Long>()}").apply { mkdirs() }
-            }
-            every { freeBytesAtTree(any()) } returns Long.MAX_VALUE
-            every { resolveTarget(any(), any(), any(), any()) } answers {
-                DownloadTarget.AppPrivate(workDir, firstArg<String>())
-            }
-            every { prepareTarget(any(), any()) } answers {
-                val target = firstArg<DownloadTarget.AppPrivate>()
-                DownloadTarget.Prepared(
-                    target = target,
-                    uri = "file://${target.file.absolutePath}",
-                    displayName = target.fileName,
-                )
-            }
-            every { openOutput(any()) } answers {
-                val uri = firstArg<DownloadTarget.Prepared>().uri
-                FileOutputStream(File(Uri.parse(uri).path!!), false)
-            }
-        }
+        storage = storageMock(partStore(null, null))
         configFlow = MutableStateFlow(
             EngineConfig(
                 minFreeStorageBytes = 0,
@@ -233,6 +344,42 @@ class DownloadEngineTest {
                 batteryPercent = 100,
             ),
         )
+        engine = buildEngine()
+    }
+
+    private fun storageMock(store: PartStore): StorageManager =
+        mockk<StorageManager>().apply {
+            every { tempDirFor(any()) } answers {
+                File(workDir, "parts-${firstArg<Long>()}").apply { mkdirs() }
+            }
+            every { freeBytesAtTree(any()) } returns Long.MAX_VALUE
+            every { parts() } returns store
+            every { newPartLocator(any(), any()) } answers {
+                store.newPartLocator(firstArg(), secondArg())
+            }
+            every { openPartInput(any()) } answers { store.openPartInput(firstArg()) }
+            every { isSafPartsFallbackActive() } returns false
+            every { resolveTarget(any(), any(), any(), any()) } answers {
+                DownloadTarget.AppPrivate(workDir, firstArg<String>())
+            }
+            every { prepareTarget(any(), any()) } answers {
+                val target = firstArg<DownloadTarget.AppPrivate>()
+                DownloadTarget.Prepared(
+                    target = target,
+                    uri = "file://${target.file.absolutePath}",
+                    displayName = target.fileName,
+                )
+            }
+            every { openOutput(any()) } answers {
+                val uri = firstArg<DownloadTarget.Prepared>().uri
+                FileOutputStream(File(Uri.parse(uri).path!!), false)
+            }
+        }
+
+    private fun buildEngine(
+        database: VertexDatabase = db,
+        storageManager: StorageManager = storage,
+    ): DownloadEngine {
         val client = OkHttpClient.Builder()
             .socketFactory(LoopbackSocketFactory())
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -243,11 +390,11 @@ class DownloadEngineTest {
             override val default: CoroutineDispatcher = Dispatchers.Default
             override val main: CoroutineDispatcher = Dispatchers.Unconfined
         }
-        engine = DownloadEngine(
-            downloadDao = db.downloadDao(),
-            chunkDao = db.downloadChunkDao(),
-            historyDao = db.downloadHistoryDao(),
-            torrentMetadataDao = db.torrentMetadataDao(),
+        return DownloadEngine(
+            downloadDao = database.downloadDao(),
+            chunkDao = database.downloadChunkDao(),
+            historyDao = database.downloadHistoryDao(),
+            torrentMetadataDao = database.torrentMetadataDao(),
             linkProber = LinkProber(client, urlCheck = { true }),
             mediaDownloader = mockk<MediaManifestDownloader>(relaxed = true),
             cookieStore = mockk<CookieStore>(relaxed = true),
@@ -271,7 +418,7 @@ class DownloadEngineTest {
                     ),
                 )
             },
-            storageManager = storage,
+            storageManager = storageManager,
             configSource = object : EngineConfigSource {
                 override val config = configFlow
             },
@@ -291,9 +438,28 @@ class DownloadEngineTest {
 
     private fun url() = "http://8.8.8.8:${server.port}/file.bin"
 
-    private suspend fun waitForStatus(id: Long, status: String, timeoutMs: Long = 15_000) {
-        withTimeout(timeoutMs) {
-            while (db.downloadDao().getById(id)?.status != status) delay(100)
+    private suspend fun waitForStatus(
+        id: Long,
+        status: String,
+        database: VertexDatabase = db,
+        timeoutMs: Long = 15_000,
+    ) {
+        var last: String? = null
+        try {
+            withTimeout(timeoutMs) {
+                while (last != status) {
+                    last = database.downloadDao().getById(id)?.status
+                    if (last != status) delay(100)
+                }
+            }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            val entity = database.downloadDao().getById(id)
+            val chunks = database.downloadChunkDao().getByDownloadId(id)
+            throw AssertionError(
+                "Timed out waiting for $status; last status was $last; " +
+                    "error=${entity?.lastError} downloadedBytes=${entity?.downloadedBytes} " +
+                    "chunks=$chunks",
+            )
         }
     }
 
@@ -349,6 +515,80 @@ class DownloadEngineTest {
         assertThat(db.downloadDao().getById(id)?.downloadedBytes).isEqualTo(100L)
         assertThat(db.downloadHistoryDao().getByDownloadId(id)).isNotNull()
         assertThat(db.downloadChunkDao().getByDownloadId(id)).isEmpty()
+    }
+
+    @Test fun `end to end direct download completes byte exact with parts in the picked SAF folder`() =
+        runBlocking {
+            // A separate database + engine: the setUp engine (file-backed
+            // store) would otherwise race this engine over the same rows.
+            val safDb = Room.inMemoryDatabaseBuilder(context, VertexDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+            try {
+                val accessor = MemorySafTreeAccessor().apply { addRoot(SAF_FOLDER_URI) }
+                val safStore = partStore(SAF_FOLDER_URI, accessor)
+                val safStorage = storageMock(safStore)
+                val safEngine = buildEngine(safDb, safStorage)
+                val id = safDb.downloadDao().insert(entity(url()))
+                safEngine.enqueue(id)
+                waitForStatus(id, "COMPLETED", safDb)
+                assertThat(File(workDir, "file.bin").readBytes()).isEqualTo(payload)
+                assertThat(safDb.downloadDao().getById(id)?.downloadedBytes).isEqualTo(100L)
+                // The chunk part lived in the SAF tree, never in the file parts root.
+                assertThat(safStore.isSafFallbackActive()).isFalse()
+                assertThat(File(workDir, "parts").exists()).isFalse()
+                // The per-download entry dir is deleted by assembly
+                // (FileAssembler.deleteEntry), but the SAF parts/ dir remains.
+                assertThat(accessor.root!!.findDir("parts")).isNotNull()
+            } finally {
+                safDb.close()
+            }
+        }
+
+    @Test fun `resume after kill continues from a SAF part`() = runBlocking {
+        val safDb = Room.inMemoryDatabaseBuilder(context, VertexDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val accessor = MemorySafTreeAccessor().apply { addRoot(SAF_FOLDER_URI) }
+            val safStore = partStore(SAF_FOLDER_URI, accessor)
+            val safStorage = storageMock(safStore)
+            val id = safDb.downloadDao().insert(entity(url()))
+            val locator = safStore.newPartLocator(id, 0)
+            assertThat(locator.startsWith("content://")).isTrue()
+            safStore.openPart(id, 0, locator, create = true).part.use { part ->
+                part.write(payload.sliceArray(0 until 50), 0, 50)
+            }
+            safDb.downloadChunkDao().insertAll(
+                listOf(
+                    DownloadChunkEntity(
+                        downloadId = id,
+                        chunkIndex = 0,
+                        startByte = 0,
+                        endByte = 99,
+                        downloadedBytes = 50,
+                        status = "PENDING",
+                        tempFilePath = locator,
+                        eTag = null,
+                        lastUpdated = System.currentTimeMillis(),
+                    ),
+                ),
+            )
+            // The engine is created LAST: its init collectors pump on
+            // subscription, and the entity is born QUEUED — creating it
+            // before the chunk row exists would let that pump plan a second
+            // chunk row, and assembly would read the part twice (200 bytes).
+            val safEngine = buildEngine(safDb, safStorage)
+            safEngine.enqueue(id)
+            waitForStatus(id, "COMPLETED", safDb)
+            assertThat(File(workDir, "file.bin").readBytes()).isEqualTo(payload)
+            val ranges = (0 until server.requestCount).mapNotNull {
+                server.takeRequest(1, TimeUnit.SECONDS)?.getHeader("Range")
+            }
+            assertThat(ranges).contains("bytes=50-99")
+        } finally {
+            safDb.close()
+        }
     }
 
     @Test fun `resume after kill continues from the part file`() = runBlocking {

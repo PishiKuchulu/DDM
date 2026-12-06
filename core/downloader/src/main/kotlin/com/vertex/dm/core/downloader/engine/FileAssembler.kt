@@ -5,7 +5,6 @@ import com.vertex.dm.core.database.entity.DownloadChunkEntity
 import com.vertex.dm.core.storage.FileIntegrityVerifier
 import com.vertex.dm.core.storage.StorageManager
 import com.vertex.dm.core.storage.model.DownloadTarget
-import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 
@@ -70,11 +69,7 @@ class FileAssembler(
         storageManager.openOutput(prepared).use { rawOut ->
             val out = CountingOutputStream(rawOut, digest)
             for (chunk in chunks.sortedBy { it.chunkIndex }) {
-                val file = File(chunk.tempFilePath)
-                if (!file.exists()) {
-                    throw IOException("Missing part file ${chunk.tempFilePath}")
-                }
-                file.inputStream().use { input ->
+                storageManager.openPartInput(chunk.tempFilePath).use { input ->
                     val buffer = ByteArray(128 * 1024)
                     var toRead = chunk.downloadedBytes
                     while (toRead > 0) {
@@ -110,9 +105,9 @@ class FileAssembler(
 
     /** Deletes part files — only called after successful verification. */
     fun cleanupChunks(chunks: List<DownloadChunkEntity>) {
-        chunks.forEach { runCatching { File(it.tempFilePath).delete() } }
-        chunks.firstOrNull()?.tempFilePath?.let { path ->
-            File(path).parentFile?.takeIf { it.isDirectory }?.delete()
+        chunks.forEach { runCatching { storageManager.parts().deletePart(it.tempFilePath) } }
+        chunks.firstOrNull()?.let { first ->
+            runCatching { storageManager.parts().deleteEntry(first.downloadId) }
         }
     }
 

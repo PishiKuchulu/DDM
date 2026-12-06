@@ -49,6 +49,7 @@ interface SettingsRepository {
     suspend fun setMinFreeStorageMb(mb: Long)
     suspend fun setCacheLocationMode(mode: com.vertex.dm.core.common.cache.CacheLocationMode)
     suspend fun setCacheLocationCustomPath(path: String?)
+    suspend fun setCacheLocationCustomFolderUri(uri: String?)
     suspend fun setClipboardSuggestion(enabled: Boolean)
     suspend fun setHistoryRetentionDays(days: Int)
     suspend fun setAnalyticsOptIn(enabled: Boolean)
@@ -132,6 +133,9 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setCacheLocationCustomPath(path: String?) =
         dataStore.setCacheLocationCustomPath(path)
+
+    override suspend fun setCacheLocationCustomFolderUri(uri: String?) =
+        dataStore.setCacheLocationCustomFolderUri(uri)
     override suspend fun setClipboardSuggestion(enabled: Boolean) =
         dataStore.setClipboardSuggestion(enabled)
 

@@ -130,6 +130,13 @@
     <string name="settings_cache_cleared">Cache cleared: %1$s freed</string>
     <string name="settings_cache_switched">Cache location changed — %1$d folders moved, %2$d kept in place (in use)</string>
     <string name="settings_cache_move_failed"> — %1$d folders could not be moved and stay in the old location</string>
+    <string name="settings_cache_folder">Custom folder</string>
+    <string name="settings_cache_folder_sub">Direct downloads store their temporary parts in a folder you pick. Torrent work files stay on the storage volume above.</string>
+    <string name="settings_cache_folder_choose">Choose folder</string>
+    <string name="settings_cache_folder_remove">Remove</string>
+    <string name="settings_cache_folder_none">No folder chosen</string>
+    <string name="settings_cache_folder_unavailable">The chosen folder is no longer available — new parts use internal storage until you pick another one.</string>
+    <string name="settings_cache_folder_failed">Could not use the chosen folder.</string>
 
     <!-- Privacy -->
     <string name="settings_privacy">Privacy</string>

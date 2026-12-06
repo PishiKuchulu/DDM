@@ -18,6 +18,8 @@ import com.vertex.dm.core.torrent.validation.TorrentValidation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -103,6 +105,14 @@ class AddDownloadViewModel @Inject constructor(
 
     private val eventsInternal = MutableSharedFlow<AddDownloadEvent>()
     val events: SharedFlow<AddDownloadEvent> = eventsInternal.asSharedFlow()
+
+    /** Pending auto-probe after a URL edit; cancelled by the next edit or by an explicit probe. */
+    private var pendingProbeJob: Job? = null
+
+    companion object {
+        /** Quiet period after the last URL keystroke before auto-probing. */
+        private const val PROBE_DEBOUNCE_MS = 600L
+    }
 
     /** Runs an add action, surfacing unexpected failures as an error event instead of killing the coroutine. */
     private fun launchCatching(block: suspend () -> Unit) = viewModelScope.launch {
@@ -254,6 +264,15 @@ class AddDownloadViewModel @Inject constructor(
 
     fun onUrlChange(url: String) {
         stateInternal.update { it.copy(url = url, preview = null) }
+        pendingProbeJob?.cancel()
+        // A typed or pasted link probes itself after a short quiet period,
+        // so the size preview appears without hunting for the fetch button.
+        val normalized = UrlValidator.normalize(url) ?: return
+        if (normalized.startsWith("magnet:", ignoreCase = true)) return
+        pendingProbeJob = viewModelScope.launch {
+            delay(PROBE_DEBOUNCE_MS)
+            probeLink()
+        }
     }
 
     fun onBulkModeChange(enabled: Boolean) {
@@ -278,6 +297,9 @@ class AddDownloadViewModel @Inject constructor(
 
     /** Fires a metadata probe for the preview card. */
     fun probeLink() {
+        // An explicit probe supersedes any pending auto-probe: paste and the
+        // fetch button already call this right after setting the URL.
+        pendingProbeJob?.cancel()
         val url = UrlValidator.normalize(stateInternal.value.url) ?: return
         if (url.startsWith("magnet:", ignoreCase = true)) {
             stateInternal.update { it.copy(probing = false, preview = null) }
@@ -285,7 +307,15 @@ class AddDownloadViewModel @Inject constructor(
         }
         stateInternal.update { it.copy(probing = true, preview = null) }
         launchCatching {
-            linkProber.probe(url, stateInternal.value.userAgent.ifBlank { null })
+            linkProber.probe(
+                url,
+                stateInternal.value.userAgent.ifBlank { null },
+                // The preview must send what the chunks will send: without
+                // the download's own headers a cookie-gated host 403s here
+                // and no size ever appears.
+                headers = parseHeaders(stateInternal.value.headersText),
+                referrer = stateInternal.value.referrer.ifBlank { null },
+            )
                 .onSuccess { info -> stateInternal.update { it.copy(probing = false, preview = info.toPreview()) } }
                 .onFailure {
                     stateInternal.update { it.copy(probing = false) }

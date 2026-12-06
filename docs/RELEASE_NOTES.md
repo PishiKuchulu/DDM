@@ -1,4 +1,40 @@
-# Dragon Download Manager — 1.12.6
+# Dragon Download Manager — 1.12.8
+
+## 1.12.8 — Pick any folder for direct-download cache
+
+Settings → Battery & storage → Cache location gains a "Custom folder" option: the system folder picker chooses any folder, the permission is persisted, and the picked folder is shown as the current choice. New DIRECT downloads store their chunk part files under that folder; a download completes, pauses and resumes from parts in the picked folder exactly as from a plain path.
+
+How it works: chunk parts go through a new `PartStore` abstraction. A part is identified by a locator persisted in the chunk row — an absolute path for file-backed parts, a `content://` document Uri for parts in the picked folder — and the locator, not the caller's guess, decides which backing answers, so a download started before a location switch keeps working where its parts actually are. SAF parts are random-access read/write over two NIO channels sharing one `ParcelFileDescriptor` ("rw"), with positional I/O, truncate and sync mirroring the `RandomAccessFile` subset the engine relies on.
+
+Deliberate limits (user-accepted split):
+- Torrent work dirs stay on the chosen storage volume, never under the picked folder: the native libtorrent engine only understands real filesystem paths, and a SAF folder has none.
+- HLS/DASH segment parts stay on the volume too, for the same reason (the manifest downloader needs real paths). Only DIRECT downloads' chunk parts use the picked folder.
+- If the picked folder becomes unavailable (permission revoked, storage removed), new parts fall back to internal storage, the Battery & storage section shows a warning, and in-progress downloads re-plan from zero on the current store instead of failing every chunk. A folder that cannot be opened at all is rejected at pick time with an error, never saved silently.
+
+Also fixed while auditing the previous partial work: a freshly picked folder (no `parts/` dir yet) was wrongly reported as unavailable, which would have fallen back to internal storage on every first pick — availability is now decided by the folder root opening, not by the `parts/` dir existing.
+
+### Verification
+- Full unit-test suite: **563 tests: 560 pass, 3 skipped, 0 failures** (baseline 1.12.7 was 534; 29 new tests).
+- `:app:assembleDebug` BUILD SUCCESSFUL. Signed release build: 4 per-ABI splits (arm64-v8a 17,414,174 B SHA-256 `6290d444512255e5a8887147a86c9f2148efe0f414ae161c52a47c121c657dbf`, armeabi-v7a 14,603,788 B SHA-256 `9b3eca49100a00bb0570d9f47aa2350ce582f9b1b2bec6a61f50113c2359a96c`, x86 16,648,660 B SHA-256 `f5be90ec89b7a9512143a81c76092d2cd3da595b12e638e518d7a24f043a1bd6`, x86_64 17,124,437 B SHA-256 `bbdeb0447f40c8d0625c07a7f7ac3bb231e4cd798b3362d530b708dfa896f8ec`), all v2-signed, 1 signer, signer SHA-256 `594af4c7…c541` (ddm keystore), vc30 / 1.12.8 / "Dragon Download Manager".
+- Unverified: no device run — the SAF folder path is verified by unit tests with an in-memory SAF tree plus real-channel tests, not yet against a real picked folder on a phone.
+
+## 1.12.7 — Same-owner redirects keep their cookies; add page probes itself
+
+On 1.12.6 every direct download failed on add and the size preview never appeared. Root cause, verified from source and git history: the `RedirectHeaderStripInterceptor` introduced in 1.12.0 (AUD-301 fix) stripped Cookie/Authorization/custom headers on ANY cross-host redirect. File hosts 302 to their own CDN on a different host, the CDN answers 403 without the cookie, and the engine reads that as an expired link — terminal, no retry. The probe failed the same way, so no size ever appeared. In 1.11.6 OkHttp kept cookies across redirects.
+
+Fix: the strip decision now compares registrable domains (eTLD+1, new pure `RegistrableDomain` in core/common) instead of raw hosts. A redirect to another host under the same registrable domain (`dl.example.com` → `cdn.example.com`) keeps its headers, so the download succeeds and the probe returns the size. A redirect to a different registrable domain still strips credentials, and an https→http downgrade still strips them even on the same domain (AUD-301 preserved). The per-hop public-host check still runs on every host-changing hop, so private/loopback targets are still refused, never fetched (AUD-561 preserved).
+
+Also fixed in the same pass:
+- The preview probe and the submit-time probe now send the download's own headers (Advanced) and referrer, exactly as the chunk phase sends them — previously both probes sent the user agent only, so a cookie-gated host failed at add time before any chunk ran. The engine's probes already did this.
+- A typed or pasted link now probes itself after a short quiet period (600 ms), so the file size appears without hunting for the manual fetch button. The button still exists.
+- Home title corrected from "Vertex" to "Dragon" (English + Persian strings; the rebrand leftover).
+- A genuinely expired link still fails with the same "Link expired" message — no behavior change there.
+
+### Verification
+- Full unit-test suite: **534 tests: 531 pass, 3 skipped, 0 failures** (baseline 1.12.6 was 509; 25 new tests).
+- Red-green verified: with the 1.12.6 interceptor restored, the new same-domain regression tests fail (cookie stripped → CDN 403 → no size); with the fix they pass.
+- `:app:assembleDebug` BUILD SUCCESSFUL. Signed release build: 4 per-ABI splits (arm64-v8a 17,394,018 B SHA-256 `aa3e4874…78f96b`, armeabi-v7a 14,583,632 B SHA-256 `b800959f…efd5cc`, x86 16,628,504 B SHA-256 `613ea943…67252`, x86_64 17,104,281 B SHA-256 `a11e57f6…cb93`), all v2-signed, 1 signer, signer SHA-256 `594af4c7…c541` (ddm keystore), vc29 / 1.12.7 / "Dragon Download Manager". (Sizes coincide byte-for-byte with 1.12.6; content is proven different — SHA-256s differ, aapt2 reads vc29/1.12.7, and the new `RegistrableDomain` string literal is present in the release dex.)
+- Unverified: no device run — the fix is verified by unit tests with a cookie-gated MockWebServer CDN, not yet against a real file host on a phone.
 
 ## 1.12.6 — Launcher icon inside the 66dp safe circle
 

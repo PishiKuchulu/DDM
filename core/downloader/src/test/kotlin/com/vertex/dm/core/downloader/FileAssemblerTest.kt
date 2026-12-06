@@ -47,6 +47,8 @@ class FileAssemblerTest {
             every { prepareTarget(any(), any()) } returns prepared
             every { openOutput(any()) } answers { outBytes }
             every { delete(any()) } returns true
+            every { openPartInput(any()) } answers { File(firstArg<String>()).inputStream() }
+            every { parts() } returns mockk(relaxed = true)
         }
         assembler = FileAssembler(storage)
     }

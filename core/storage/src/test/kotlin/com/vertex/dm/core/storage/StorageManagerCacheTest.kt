@@ -32,7 +32,8 @@ class StorageManagerCacheTest {
     @Test fun `tempDirFor lives under the chosen cache root`() {
         val custom = createTempDirectory(prefix = "ddm-custom-cache")
         val legacy = createTempDirectory(prefix = "ddm-legacy-cache")
-        val manager = StorageManager(context, fakeSource(custom, legacy))
+        val source = fakeSource(custom, legacy)
+        val manager = StorageManager(context, source, PartStores.create(context, source))
         val dir = manager.tempDirFor(42L)
         assertThat(dir).isEqualTo(File(custom, "parts/42"))
         assertThat(dir.exists()).isTrue()
@@ -43,7 +44,8 @@ class StorageManagerCacheTest {
         val custom = createTempDirectory(prefix = "ddm-custom2")
         val legacy = createTempDirectory(prefix = "ddm-legacy2")
         File(legacy, "parts/9").mkdirs()
-        val manager = StorageManager(context, fakeSource(custom, legacy))
+        val source = fakeSource(custom, legacy)
+        val manager = StorageManager(context, source, PartStores.create(context, source))
         assertThat(manager.tempDirFor(9L)).isEqualTo(File(legacy, "parts/9"))
     }
 }

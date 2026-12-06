@@ -57,6 +57,13 @@ class ChunkDownloadTaskTest {
         assertThat(thrown).isInstanceOf(type.java)
     }
 
+    private fun openPart(file: File): com.vertex.dm.core.storage.SeekablePart {
+        val raf = java.io.RandomAccessFile(file, "rw")
+        return com.vertex.dm.core.storage.ChannelSeekablePart(raf.channel, raf.channel) {
+            runCatching { raf.close() }
+        }
+    }
+
     private fun task(
         startByte: Long = 0,
         endByte: Long = 99,
@@ -74,7 +81,7 @@ class ChunkDownloadTaskTest {
         startByte = startByte,
         endByte = endByte,
         alreadyDownloaded = alreadyDownloaded,
-        tempFile = tempFile,
+        part = openPart(tempFile),
         etag = etag,
         rateLimiter = UnlimitedRateLimiter,
         callRegistry = null,

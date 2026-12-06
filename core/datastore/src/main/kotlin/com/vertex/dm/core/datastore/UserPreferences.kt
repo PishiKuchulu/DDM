@@ -65,6 +65,8 @@ data class UserPreferences(
         com.vertex.dm.core.common.cache.CacheLocationMode.INTERNAL,
     /** Absolute path of the chosen volume's app-private cache dir; only read for CUSTOM. */
     val cacheLocationCustomPath: String? = null,
+    /** SAF tree Uri of a user-picked folder for direct-download chunk parts; null = volume mode. */
+    val cacheLocationCustomFolderUri: String? = null,
 
     // Torrent / seeding. Seeding is off by default: a download manager
     // should not upload without the user opting in.

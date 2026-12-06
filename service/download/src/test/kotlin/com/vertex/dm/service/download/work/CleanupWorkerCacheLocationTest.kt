@@ -55,6 +55,7 @@ class CleanupWorkerCacheLocationTest {
             downloadDao,
             torrentMetadataDao,
             settings,
+            partStore = mockk(relaxed = true),
         )
     }
 

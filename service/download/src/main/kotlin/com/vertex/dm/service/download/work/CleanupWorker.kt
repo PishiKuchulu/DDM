@@ -13,6 +13,7 @@ import com.vertex.dm.core.database.dao.DownloadChunkDao
 import com.vertex.dm.core.database.dao.DownloadHistoryDao
 import com.vertex.dm.core.database.dao.DownloadDao
 import com.vertex.dm.core.database.dao.TorrentMetadataDao
+import com.vertex.dm.core.storage.PartStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.File
@@ -37,6 +38,7 @@ class CleanupWorker @AssistedInject constructor(
     private val downloadDao: DownloadDao,
     private val torrentMetadataDao: TorrentMetadataDao,
     private val settings: SettingsRepository,
+    private val partStore: PartStore,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -62,11 +64,36 @@ class CleanupWorker @AssistedInject constructor(
             prefs?.cacheLocationMode
                 ?: com.vertex.dm.core.common.cache.CacheLocationMode.INTERNAL,
             prefs?.cacheLocationCustomPath,
+            prefs?.cacheLocationCustomFolderUri,
         )
         val partsRoots = com.vertex.dm.core.common.cache.CacheLocationResolver
             .allPartsRoots(applicationContext, setting)
         partsRoots.forEach { partsRoot ->
             cleanupOrphanTempFilesUnder(partsRoot, referenced)
+        }
+        cleanupOrphanSafEntries(referenced)
+    }
+
+    /**
+     * Same orphan rule for the user-picked SAF folder: an entry whose chunk
+     * rows are gone and whose download row is gone or terminal is deleted
+     * from every store. Active downloads (including chunk-less media ones)
+     * are never touched.
+     */
+    private suspend fun cleanupOrphanSafEntries(referenced: Set<Long>) {
+        val ids = runCatching { partStore.listEntryIds() }.getOrElse { return }
+        ids.forEach { id ->
+            if (id in referenced) return@forEach
+            val entity = downloadDao.getById(id) ?: run {
+                runCatching { partStore.deleteEntry(id) }
+                return@forEach
+            }
+            val status = runCatching {
+                com.vertex.dm.core.common.DownloadStatus.valueOf(entity.status)
+            }.getOrNull()
+            if (status == null || status.isTerminal) {
+                runCatching { partStore.deleteEntry(id) }
+            }
         }
     }
 
@@ -102,6 +129,7 @@ class CleanupWorker @AssistedInject constructor(
             prefs?.cacheLocationMode
                 ?: com.vertex.dm.core.common.cache.CacheLocationMode.INTERNAL,
             prefs?.cacheLocationCustomPath,
+            prefs?.cacheLocationCustomFolderUri,
         )
         val torrentRoots = com.vertex.dm.core.common.cache.CacheLocationResolver
             .allTorrentRoots(applicationContext, setting)

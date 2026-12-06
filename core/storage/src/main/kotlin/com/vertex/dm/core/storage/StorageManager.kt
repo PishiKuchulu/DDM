@@ -31,6 +31,7 @@ import javax.inject.Singleton
 class StorageManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val cacheLocation: CacheLocationSource,
+    private val partStore: PartStore,
 ) {
 
     /** App-private download directory; also hosts chunk temp files. */
@@ -54,6 +55,19 @@ class StorageManager @Inject constructor(
 
     /** The parts root new downloads use (for cache-size display and cleanup). */
     fun partsRoot(): File = cacheLocation.partsRoot()
+
+    /** Chunk-part store: File roots, plus the user-picked SAF folder when set. */
+    fun parts(): PartStore = partStore
+
+    /** Creates the empty part for a new chunk in the current direct store. */
+    fun newPartLocator(downloadId: Long, chunkIndex: Int): String =
+        partStore.newPartLocator(downloadId, chunkIndex)
+
+    /** Sequential read of a chunk part, for assembly. */
+    fun openPartInput(locator: String): InputStream = partStore.openPartInput(locator)
+
+    /** True when a SAF folder is configured but currently unreachable (new parts fall back to internal storage). */
+    fun isSafPartsFallbackActive(): Boolean = partStore.isSafFallbackActive()
 
     fun freeBytesAtPrivateDir(): Long = privateDownloadsDir.usableSpace
 
