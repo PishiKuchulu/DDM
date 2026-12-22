@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browser_title">Browser</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_forward">Forward</string>
+    <string name="browser_refresh">Refresh</string>
+    <string name="browser_file_detected">Direct file link detected</string>
+    <string name="browser_download">Download with DDM</string>
+    <string name="browser_note">DDM downloads only direct file links. Protected, paid or DRM content is not supported.</string>
+    <string name="browser_url_hint">Search or enter URL</string>
+    <string name="browser_new_tab">New tab</string>
+    <string name="browser_new_incognito_tab">New incognito tab</string>
+    <string name="browser_bookmarks">Bookmarks</string>
+    <string name="browser_add_bookmark">Add bookmark</string>
+    <string name="browser_remove_bookmark">Remove bookmark</string>
+    <string name="browser_history">History</string>
+    <string name="browser_clear_history">Clear history</string>
+    <string name="browser_list_empty">Nothing here yet</string>
+    <string name="browser_desktop_site">Desktop site</string>
+    <string name="browser_adblock">Ad &amp; tracker blocker</string>
+    <string name="browser_pause_adblock_site">Pause blocker on %1$s</string>
+    <string name="browser_enable_adblock_site">Enable blocker on %1$s</string>
+    <string name="browser_media_detected">Detected media</string>
+    <string name="browser_pick_quality">Select quality</string>
+    <string name="browser_loading_variants">Checking available qualities…</string>
+    <string name="browser_no_variants_fallback">Direct stream ready (single quality)</string>
+    <string name="browser_download_best">Download best quality</string>
+    <string name="browser_download_short">Download</string>
+    <string name="browser_link_grabber">Grab page links</string>
+    <string name="browser_link_grabber_title">Found %1$d link(s)</string>
+    <string name="browser_download_selected">Download (%1$d)</string>
+</resources>

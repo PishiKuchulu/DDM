@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+        Vertex intentionally allows cleartext HTTP solely to support user-initiated
+        downloads from legacy HTTP servers. HTTPS is preferred everywhere, AddDownloadScreen
+        explicitly warns users before adding http:// links, embedded WebView blocks
+        mixed content (MIXED_CONTENT_NEVER_ALLOW), and only system trust anchors are accepted.
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

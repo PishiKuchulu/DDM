@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browser_title">مرورگر</string>
+    <string name="browser_back">عقب</string>
+    <string name="browser_forward">جلو</string>
+    <string name="browser_refresh">بازخوانی</string>
+    <string name="browser_file_detected">لینک مستقیم فایل شناسایی شد</string>
+    <string name="browser_download">دانلود با DDM</string>
+    <string name="browser_note">DDM فقط لینک‌های مستقیم فایل را دانلود می‌کند. محتوای محافظت‌شده، پولی یا DRM پشتیبانی نمی‌شود.</string>
+    <string name="browser_url_hint">جستجو یا وارد کردن نشانی وب</string>
+    <string name="browser_new_tab">برگه جدید</string>
+    <string name="browser_new_incognito_tab">برگه ناشناس جدید</string>
+    <string name="browser_bookmarks">نشانک‌ها</string>
+    <string name="browser_add_bookmark">افزودن به نشانک‌ها</string>
+    <string name="browser_remove_bookmark">حذف از نشانک‌ها</string>
+    <string name="browser_history">تاریخچه</string>
+    <string name="browser_clear_history">پاک کردن تاریخچه</string>
+    <string name="browser_list_empty">هنوز موردی وجود ندارد</string>
+    <string name="browser_desktop_site">نمای دسکتاپ</string>
+    <string name="browser_adblock">مسدودکننده تبلیغ و ردیاب</string>
+    <string name="browser_pause_adblock_site">توقف مسدودکننده در %1$s</string>
+    <string name="browser_enable_adblock_site">فعال‌سازی مسدودکننده در %1$s</string>
+    <string name="browser_media_detected">رسانه‌های شناسایی‌شده</string>
+    <string name="browser_pick_quality">انتخاب کیفیت</string>
+    <string name="browser_loading_variants">در حال بررسی کیفیت‌های موجود…</string>
+    <string name="browser_no_variants_fallback">استریم مستقیم آماده است (تک‌کیفیت)</string>
+    <string name="browser_download_best">دانلود بهترین کیفیت</string>
+    <string name="browser_download_short">دانلود</string>
+    <string name="browser_link_grabber">استخراج لینک‌های صفحه</string>
+    <string name="browser_link_grabber_title">%1$d لینک پیدا شد</string>
+    <string name="browser_download_selected">دانلود (%1$d)</string>
+</resources>

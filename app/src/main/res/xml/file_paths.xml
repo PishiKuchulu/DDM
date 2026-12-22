@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only the app's managed download directory is exposed. -->
+    <external-files-path name="external_downloads" path="downloads/" />
+    <files-path name="internal_downloads" path="downloads/" />
+</paths>

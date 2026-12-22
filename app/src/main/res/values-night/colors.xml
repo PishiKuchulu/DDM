@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark/OLED splash + window background (near-black, not pure black, to
+         keep the splash icon legible; Compose applies the exact scheme). -->
+    <color name="splash_background">#0E1414</color>
+</resources>
